@@ -21,7 +21,9 @@
     },
     activeAcademyModule: 'M1',
     flashcardIndex: 0,
-    flashcardFlipped: false
+    flashcardFlipped: false,
+    shuffleTrainerOptions: true,
+    shuffleExamOptions: true
   };
 
   let state = loadState();
@@ -119,6 +121,113 @@
     }
   }
 
+  function shuffleArray(arr) {
+    const copy = [...(arr || [])];
+    for (let i = copy.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  }
+
+  function getSimpleOptionWhy(q, opt) {
+    if (!q || !opt) return '';
+    const rawWhy = (opt.why || '').trim();
+    const isRight = !!opt.isCorrect || opt.letter === q.correct;
+    const correctOpt = (q.options || []).find(o => o.isCorrect || o.letter === q.correct);
+    const corT = correctOpt ? (correctOpt.text || '').trim() : '';
+    const corL = corT.toLowerCase();
+    const optT = (opt.text || '').trim();
+    const optL = optT.toLowerCase();
+
+    const isGenericCorrect = rawWhy.includes('cumple exactamente con lo dispuesto en Ley');
+    const isGenericDistractor = rawWhy.includes('es un distractor que no guarda correspondencia');
+    const isGenericSupplier = rawWhy.includes('Traslada indebidamente al proveedor/contratista');
+    const isGenericInvalid = rawWhy.includes('Valida una actuación que en realidad vulnera');
+    const isGenericRestrictive = rawWhy.includes('Es una alternativa restrictiva');
+    const isGenericPhase = rawWhy.includes('Ubica el acto en una fase equivocada');
+    const isGenericMef = rawWhy.includes('Atribuye erróneamente esta función operativa al MEF');
+    const isGenericOece = rawWhy.includes('El OECE es el organismo supervisor y administrador del PLADICOP/RNP, pero no sustituye');
+    const isGenericCgr = rawWhy.includes('Confunde las competencias del Sistema Nacional de Control');
+    const isGenericUsuaria = rawWhy.includes('Confunde el rol del Área Usuaria');
+
+    if (isRight) {
+      if (!rawWhy || isGenericCorrect) {
+        const tipPart = q.examTip ? ` 💡 En simple: ${q.examTip}` : '';
+        return `Esta es la respuesta correcta porque para este caso la norma establece: «${optT}».${tipPart}`;
+      }
+      return rawWhy;
+    }
+
+    if (isGenericSupplier) {
+      if (corL.includes('contrato') || optL.includes('firma del contrato') || optL.includes('suscrib')) {
+        return `En sencillo: este acto ocurre en otro momento o corresponde a otra parte del proceso; en lo que pregunta este caso aplica «${corT}».`;
+      }
+      if (optL.includes('multa') || optL.includes('sancion') || optL.includes('paga')) {
+        return `En sencillo: la falta o deber aquí es de la Entidad Pública (no se soluciona cobrando esa multa al proveedor). Lo correcto es: «${corT}».`;
+      }
+      return `En sencillo: esa función le corresponde a la Entidad Pública (DEC, Área Usuaria o Comité), no al proveedor ni a un tercero. La regla es: «${corT}».`;
+    }
+    if (isGenericInvalid) {
+      return `En sencillo: hacer «${optT}» va en contra de la ley (no se puede validar ni saltarse el requisito obligatorio). Lo correcto es: «${corT}».`;
+    }
+    if (isGenericRestrictive) {
+      return `En sencillo: el error está en querer reducir o limitar todo solo a «${optT}». La Ley N° 32069 es más amplia y exige: «${corT}».`;
+    }
+    if (isGenericPhase) {
+      return `En sencillo: confunde la etapa del proceso. «${optT}» pertenece a otra fase distinta (selección o ejecución contractual), no a la que pregunta el enunciado; aquí corresponde: «${corT}».`;
+    }
+    if (isGenericMef) {
+      return `En sencillo: el MEF o la DGA dictan las normas generales del sistema, pero no ejecutan ni autorizan este trámite operativo de cada entidad. Aquí corresponde: «${corT}».`;
+    }
+    if (isGenericOece) {
+      return `En sencillo: el OECE supervisa y administra el PLADICOP/RNP, pero no reemplaza ni resuelve esta decisión interna de la entidad. Lo correcto es: «${corT}».`;
+    }
+    if (isGenericCgr) {
+      return `En sencillo: la Contraloría ejerce control gubernamental (posterior/simultáneo o adicionales >30%), pero no gestiona ni aprueba este trámite ordinario. Lo correcto es: «${corT}».`;
+    }
+    if (isGenericUsuaria) {
+      return `En sencillo: el Área Usuaria define la necesidad técnica y da conformidad, pero no asume las gestiones de compra de la DEC ni aprobaciones de la AGA. Aquí corresponde: «${corT}».`;
+    }
+
+    if (!rawWhy || isGenericDistractor) {
+      const cleanOptBase = optL.replace(/[.;,]+$/, '');
+      if (cleanOptBase && corL.includes(cleanOptBase) && corT.length > optT.length + 12) {
+        return `En sencillo: está incompleta. No basta solamente con «${optT}»; la norma exige algo más completo: «${corT}».`;
+      }
+      if (/\b(evitar|sin requerimiento|sin proceso|a criterio|destruy|no se requiere|sin autorización|sin rnp|anulada automáticamente|se considera válido|sin licitación|a dedo|ignorar)\b/i.test(optL)) {
+        return `En sencillo: en contratación pública nunca está permitido saltarse controles ni actuar sin sustento («${optT}»). La regla real es: «${corT}».`;
+      }
+      if (/\b(adjudicación simplificada|osce|oec|estandarización)\b/i.test(optL)) {
+        return `En sencillo: usa una figura o nombre antiguo de la ley derogada (o equivocado) con «${optT}». En la nueva Ley N° 32069 lo correcto es: «${corT}».`;
+      }
+      if ((optL.includes('calendario') && corL.includes('hábiles')) || (optL.includes('hábiles') && corL.includes('calendario'))) {
+        return `En sencillo: ¡cuidado con la trampa de los días! Aquí no se cuenta como dice «${optT}», sino como señala: «${corT}».`;
+      }
+      if (/\d/.test(optL) && /\d/.test(corL)) {
+        return `En sencillo: el monto, plazo o porcentaje de «${optT}» no coincide con la Ley N° 32069. El dato exacto es: «${corT}».`;
+      }
+      if (/\b(alcalde|ministro|congreso|juez|residente|supervisor|comité|titular|aga|dec|tcp|contraloría)\b/i.test(optL)) {
+        return `En sencillo: señala una autoridad o actor equivocado («${optT}»). La regla o competencia correcta es: «${corT}».`;
+      }
+      if (/\b(contrato|ficha técnica|homologación|resolución|rescisión|nulidad|subasta|comparación|concurso|licitación|suspensión|conformidad|penalidad)\b/i.test(optL)) {
+        return `En sencillo: confunde figuras o documentos del proceso («${optT}» tiene otra finalidad distinta). Lo que sí corresponde aquí es: «${corT}».`;
+      }
+      return `En sencillo: la regla de «${q.concept}» no funciona como dice «${optT}». Lo que realmente aplica según la norma es: «${corT}».`;
+    }
+
+    return rawWhy;
+  }
+
+  function cleanLegalExplanation(q) {
+    if (!q || !q.explanation) return '';
+    return String(q.explanation)
+      .replace(/\n*¿Por qué se descartan las demás opciones\?[\s\S]*$/i, '')
+      .trim();
+  }
+
   // NAVIGATION
   window.switchView = function (viewId) {
     document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
@@ -209,7 +318,7 @@
         </div>
         <h1>¡Bienvenido, ${escapeHtml(state.userName)}! Prepárate y Certifícate en el OECE</h1>
         <p>
-          Aprende paso a paso con <strong>explicaciones normativas didácticas</strong> de los 8 módulos de la nueva Ley General de Contrataciones Públicas, entrena con las <strong>405 preguntas oficiales explicadas del Balotario Master 2026</strong> y rinde <strong>simulacros cronometrados</strong> para asegurar tu certificación en el nivel <strong>${state.targetLevel} (meta: ≥ ${threshold}%)</strong>.
+          Aprende paso a paso con <strong>explicaciones normativas didácticas</strong> de los 8 módulos de la nueva Ley General de Contrataciones Públicas, entrena con las <strong>${stats.totalQ} preguntas y casuísticas oficiales del Balotario 2026</strong> y rinde <strong>simulacros cronometrados</strong> para asegurar tu certificación en el nivel <strong>${state.targetLevel} (meta: ≥ ${threshold}%)</strong>.
         </p>
         <div class="hero-actions">
           <button class="btn btn-gold" onclick="switchView('academy')">
@@ -323,19 +432,19 @@
           {
             name: 'Fase 1: Actuaciones Preparatorias y Marco General',
             weight: '25 preguntas en el examen oficial',
-            mods: ['M1', 'M2'],
+            mods: ['M1', 'M2', 'M3'],
             color: '#38bdf8'
           },
           {
             name: 'Fase 2: Procedimientos de Selección e Impugnación',
             weight: '22 preguntas en el examen oficial',
-            mods: ['M3', 'M8'],
+            mods: ['M4', 'M5', 'M6'],
             color: '#fbbf24'
           },
           {
             name: 'Fase 3: Ejecución Contractual, Obras, JPRD y Sanciones',
             weight: '25 preguntas en el examen oficial',
-            mods: ['M4', 'M5', 'M6', 'M7'],
+            mods: ['M7', 'M8'],
             color: '#34d399'
           }
         ];
@@ -602,7 +711,7 @@
         { trigger: "«Retención del 10% como Garantía de Fiel Cumplimiento en vez de Carta Fianza» (Art. 114)", answer: "Procede en: 1) Bienes/Servicios <= S/ 480,000; 2) Obras <= S/ 5,000,000; o 3) Contratistas MYPE sin límite de monto." }
       ],
       M7: [
-        { trigger: "«Límites porcentuales en Adicionales de Obra y Modificaciones»", answer: "Todo adicional exige ajustar proporcionalmente la garantía | > 40% requiere autorización expresa | > 50% del valor original está PROHIBIDO." },
+        { trigger: "«Límites porcentuales en Adicionales de Obra (Art. 64 Ley 32069) y Modificaciones»", answer: "Todo adicional ajusta garantía | ≤ 15% aprueba AGA | > 15% a 30% aprueba Titular (sin CGR) | > 30% a 50% con autorización previa de la CGR | > 50% PROHIBIDO." },
         { trigger: "«El contratista pide Ampliación de Plazo por lluvias intensas (atraso ajeno a su voluntad)»", answer: "Debe solicitarla DENTRO del plazo contractual vigente y la Entidad decide con informe técnico previo." },
         { trigger: "«Tres plazos fijos en Ejecución: Supervisión, Pago de Valorización y Silencio en Recepción de Obra»", answer: "Supervisión periódica: máx. cada 30 días | Pago de valorización: máx. 15 días hábiles | Silencio en culminación de obra: 30 días hábiles (se presume conformidad)." },
         { trigger: "«Diferencia entre Resolución, Terminación Anticipada y Nulidad del Contrato»", answer: "Incumplimiento grave o tope 10% de mora = Resolución (se ejecuta garantía) | Cambio de política institucional = Terminación Anticipada | Documentos falsos = Nulidad." }
@@ -706,12 +815,46 @@
           <input type="checkbox" ${state.trainerFilter.hideDuplicates ? 'checked' : ''} onchange="updateTrainerFilter('hideDuplicates', this.checked)" />
           Ocultar repetidas (382 únicas)
         </label>
+
+        <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; font-weight:700; color:#38bdf8; cursor:pointer; user-select:none;" title="Cambia aleatoriamente el orden A/B/C/D en cada pregunta para no memorizar letras">
+          <input type="checkbox" ${state.shuffleTrainerOptions !== false ? 'checked' : ''} onchange="toggleTrainerShuffle(this.checked)" />
+          🔀 Mezclar A/B/C/D
+        </label>
       </div>
 
       <div id="trainerQuestionStage">
         ${renderTrainerStageHtml(filtered, currentQ, ansRecord, isBookmarked, modInfo)}
       </div>
     `;
+  }
+
+  let trainerShuffledOrder = {};
+  function getTrainerPreparedQuestion(q) {
+    if (!q) return null;
+    if (state.shuffleTrainerOptions === false) return q;
+    const letters = ['A', 'B', 'C', 'D'];
+    if (!trainerShuffledOrder[q.id] && Array.isArray(q.options)) {
+      trainerShuffledOrder[q.id] = shuffleArray(q.options.map(o => o.letter));
+    }
+    const order = trainerShuffledOrder[q.id] || [];
+    const newOpts = order.map((origL, i) => {
+      const origOpt = q.options.find(o => o.letter === origL) || q.options[i];
+      return Object.assign({}, origOpt, {
+        origLetter: origOpt.letter,
+        letter: letters[i] || origOpt.letter
+      });
+    });
+    const winOpt = newOpts.find(o => o.isCorrect || o.origLetter === q.correct) || newOpts[0];
+    let newExp = q.explanation || '';
+    if (q.correct && winOpt) {
+      newExp = newExp.replace(new RegExp(`Respuesta Correcta:\\s*${q.correct}\\)`, 'g'), `Respuesta Correcta: ${winOpt.letter})`);
+    }
+    return Object.assign({}, q, {
+      origCorrect: q.correct,
+      correct: winOpt ? winOpt.letter : q.correct,
+      options: newOpts,
+      explanation: newExp
+    });
   }
 
   function renderTrainerStageHtml(filtered, currentQ, ansRecord, isBookmarked, modInfo) {
@@ -721,25 +864,29 @@
           <div style="font-size:2.5rem; margin-bottom:10px;">🎉</div>
           <h3>No hay preguntas con este filtro</h3>
           <p style="color:var(--text-secondary); margin:8px 0 18px;">Cambia el filtro de módulo o estado para seguir practicando.</p>
-          <button class="btn btn-primary" onclick="resetTrainerFilters()">Mostrar todas las 405 preguntas</button>
+          <button class="btn btn-primary" onclick="resetTrainerFilters()">Mostrar todas las ${(window.OECE_QUESTIONS || []).length} preguntas</button>
         </div>
       `;
     }
 
+    const dispQ = getTrainerPreparedQuestion(currentQ);
+    const dispSelected = ansRecord
+      ? ((dispQ.options.find(o => (o.origLetter || o.letter) === ansRecord.selected) || {}).letter || ansRecord.selected)
+      : null;
     const idx = state.trainerFilter.currentIndex;
     const total = filtered.length;
-    const selectedOptObj = ansRecord ? currentQ.options.find(o => o.letter === ansRecord.selected) : null;
-    const correctOptObj = currentQ.options.find(o => o.letter === currentQ.correct);
+    const selectedOptObj = dispSelected ? dispQ.options.find(o => o.letter === dispSelected) : null;
+    const correctOptObj = dispQ.options.find(o => o.letter === dispQ.correct);
 
     return `
       <div class="question-box">
         <div class="question-meta-bar">
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span class="pill-tag" style="background:#0f172a; color:#fff;">
-              Pregunta Oficial #${currentQ.id} (Pág. ${currentQ.page})
+              Pregunta Oficial #${dispQ.id} (Pág. ${dispQ.page})
             </span>
-            ${modInfo ? `<span class="pill-tag" style="background:${modInfo.color}20; color:${modInfo.color}">${modInfo.icon} ${modInfo.code}: ${currentQ.concept}</span>` : ''}
-            ${currentQ.isDuplicateOf ? `<span class="pill-tag gold">🔁 Refuerzo de P#${currentQ.isDuplicateOf}</span>` : ''}
+            ${modInfo ? `<span class="pill-tag" style="background:${modInfo.color}20; color:${modInfo.color}">${modInfo.icon} ${modInfo.code}: ${dispQ.concept}</span>` : ''}
+            ${dispQ.isDuplicateOf ? `<span class="pill-tag gold">🔁 Refuerzo de P#${dispQ.isDuplicateOf}</span>` : ''}
           </div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span style="font-size:0.84rem; color:var(--text-muted); font-weight:600;">
@@ -748,79 +895,81 @@
             <button class="btn ${state.highlightClues ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="toggleHighlightClues()" title="Subrayar automáticamente montos, plazos y palabras clave del caso">
               🖍️ Pistas Clave
             </button>
-            <button class="btn btn-outline btn-sm" onclick="useFiftyFifty(${currentQ.id})" title="Descartar 2 opciones incorrectas (Técnica 50/50)">
+            <button class="btn btn-outline btn-sm" onclick="useFiftyFifty(${dispQ.id})" title="Descartar 2 opciones incorrectas (Técnica 50/50)">
               ✂️ 50/50 Descartar 2
             </button>
             <button class="btn ${window._podcastActive ? 'btn-success' : 'btn-outline'} btn-sm" onclick="togglePodcastMode()" title="Modo Podcast Manos Libres: lee automáticamente pregunta tras pregunta con su respuesta">
               ${window._podcastActive ? '🎧 Podcast Activo (Detener)' : '🎧 Modo Podcast'}
             </button>
-            <button class="btn btn-outline btn-sm" onclick="speakCurrentQuestion(${currentQ.id})" title="Escuchar pregunta y explicación por voz">
+            <button class="btn btn-outline btn-sm" onclick="speakCurrentQuestion(${dispQ.id})" title="Escuchar pregunta y explicación por voz">
               🔊 Escuchar
             </button>
             <button class="btn btn-outline btn-sm" onclick="stopSpeech()" title="Detener lectura por voz">
               ⏹️
             </button>
-            <button class="btn btn-outline btn-sm" onclick="toggleBookmark(${currentQ.id})" title="Guardar en Mis Preguntas Difíciles">
+            <button class="btn btn-outline btn-sm" onclick="toggleBookmark(${dispQ.id})" title="Guardar en Mis Preguntas Difíciles">
               ${isBookmarked ? '⭐ Guardada' : '☆ Guardar'}
             </button>
           </div>
         </div>
 
         <div class="question-stem">
-          ${currentQ.id}. ${formatQuestionStem(currentQ.question)}
+          ${dispQ.id}. ${formatQuestionStem(dispQ.question)}
         </div>
 
         <div class="options-list">
-          ${currentQ.options.map(opt => {
+          ${dispQ.options.map(opt => {
             let cls = 'option-btn';
             let inlineFeedbackHtml = '';
-            const discardedList = (window._fiftyFiftyMap && window._fiftyFiftyMap[currentQ.id]) || [];
+            const discardedList = (window._fiftyFiftyMap && window._fiftyFiftyMap[dispQ.id]) || [];
             const isDiscarded = !ansRecord && discardedList.includes(opt.letter);
             if (isDiscarded) {
               cls += ' discarded-5050';
               inlineFeedbackHtml = `
                 <div class="option-inline-feedback feedback-other-wrong">
-                  <strong>✂️ DESCARTADA POR 50/50 · ¿Por qué es trampa?:</strong> ${escapeHtml(opt.why || '')}
+                  <strong>✂️ DESCARTADA POR 50/50 · ¿Por qué NO es esta?:</strong> ${escapeHtml(getSimpleOptionWhy(dispQ, opt))}
                 </div>
               `;
             }
 
             if (ansRecord) {
-              const isThisCorrect = opt.letter === currentQ.correct;
-              const isUserChoice = opt.letter === ansRecord.selected;
+              const isThisCorrect = opt.letter === dispQ.correct;
+              const isUserChoice = opt.letter === dispSelected;
+              const simpleReason = getSimpleOptionWhy(dispQ, opt);
 
               if (isThisCorrect) {
                 cls += ' correct';
                 inlineFeedbackHtml = `
                   <div class="option-inline-feedback feedback-correct">
-                    <strong>${isUserChoice ? '🎉 ¡ACERTASTE! ¿Por qué tu respuesta está bien?' : '✅ ESTA ES LA ALTERNATIVA CORRECTA · ¿Por qué está bien?'}:</strong><br/>
-                    ${escapeHtml(opt.why || '')}
+                    <strong>${isUserChoice ? '🎉 ¡ACERTASTE! · ¿Por qué SÍ es esta?' : '✅ ESTA ES LA CORRECTA · ¿Por qué SÍ aplica?'}</strong><br/>
+                    ${escapeHtml(simpleReason)}
                   </div>
                 `;
               } else if (isUserChoice && !ansRecord.isCorrect) {
                 cls += ' wrong';
                 inlineFeedbackHtml = `
                   <div class="option-inline-feedback feedback-user-wrong">
-                    <strong>❌ TE EQUIVOCASTE AQUÍ (TU ELECCIÓN) · ¿Por qué esta opción es incorrecta?:</strong><br/>
-                    ${escapeHtml(opt.why || '')}
+                    <strong>❌ TE EQUIVOCASTE AQUÍ (TU ELECCIÓN) · ¿Por qué NO es esta?</strong><br/>
+                    ${escapeHtml(simpleReason)}
                   </div>
                 `;
               } else {
                 inlineFeedbackHtml = `
                   <div class="option-inline-feedback feedback-other-wrong">
-                    <strong>🚫 ¿Por qué se descarta la opción ${opt.letter}?:</strong> ${escapeHtml(opt.why || '')}
+                    <strong>🚫 ¿Por qué NO es esta (${opt.letter})?:</strong> ${escapeHtml(simpleReason)}
                   </div>
                 `;
               }
             }
 
+            const canonicalL = opt.origLetter || opt.letter;
             return `
-              <button class="${cls}" style="flex-direction:column; align-items:stretch;" onclick="answerTrainerQuestion(${currentQ.id}, '${opt.letter}')">
+              <button class="${cls}" style="flex-direction:column; align-items:stretch;" onclick="answerTrainerQuestion(${dispQ.id}, '${canonicalL}')">
                 <div style="display:flex; align-items:flex-start; gap:14px; width:100%;">
                   <span class="option-letter">${opt.letter}</span>
-                  <span style="flex:1; font-weight:${ansRecord && opt.letter === currentQ.correct ? '700' : '500'}">${escapeHtml(opt.text)}</span>
-                  ${ansRecord && opt.letter === currentQ.correct ? '<span style="font-weight:800; color:var(--success)">✓ Correcta</span>' : ''}
-                  ${ansRecord && opt.letter === ansRecord.selected && !ansRecord.isCorrect ? '<span style="font-weight:800; color:var(--danger)">✗ Tu elección</span>' : ''}
+                  <span style="flex:1; font-weight:${ansRecord && opt.letter === dispQ.correct ? '700' : '500'}">${escapeHtml(opt.text)}</span>
+                  ${ansRecord && opt.letter === dispQ.correct ? '<span style="font-weight:800; color:var(--success)">✓ Correcta</span>' : ''}
+                  ${ansRecord && opt.letter === dispSelected && !ansRecord.isCorrect ? '<span style="font-weight:800; color:var(--danger)">✗ Tu elección</span>' : ''}
                 </div>
                 ${inlineFeedbackHtml}
               </button>
@@ -832,8 +981,8 @@
           <div class="explanation-panel ${ansRecord.isCorrect ? 'is-correct' : 'is-wrong'}">
             <div class="explanation-status" style="color:${ansRecord.isCorrect ? 'var(--success)' : 'var(--danger)'}">
               ${ansRecord.isCorrect
-                ? `🎉 ¡Muy bien, ${escapeHtml(state.userName)}! Acertaste con la alternativa ${currentQ.correct}`
-                : `⚠️ Te equivocaste: Elegiste la alternativa ${ansRecord.selected}, pero la correcta es la ${currentQ.correct}`
+                ? `🎉 ¡Muy bien, ${escapeHtml(state.userName)}! Acertaste con la alternativa ${dispQ.correct}`
+                : `⚠️ Te equivocaste: Elegiste la alternativa ${dispSelected}, pero la correcta es la ${dispQ.correct}`
               }
             </div>
 
@@ -841,54 +990,56 @@
               <div class="diagnostic-grid">
                 <div class="diagnostic-card diag-wrong">
                   <div style="font-weight:800; color:var(--danger); margin-bottom:6px;">
-                    ❌ ¿Por qué te equivocaste al marcar la ${selectedOptObj.letter}?
+                    ❌ ¿Por qué NO era la ${selectedOptObj.letter}?
                   </div>
                   <div style="font-size:0.88rem; margin-bottom:6px;">
                     <strong>Marcaste:</strong> «${escapeHtml(selectedOptObj.text)}»
                   </div>
                   <div style="font-size:0.86rem; color:var(--text-main);">
-                    ${escapeHtml(selectedOptObj.why || '')}
+                    ${escapeHtml(getSimpleOptionWhy(dispQ, selectedOptObj))}
                   </div>
                 </div>
 
                 <div class="diagnostic-card diag-right">
                   <div style="font-weight:800; color:var(--success); margin-bottom:6px;">
-                    ✅ ¿Por qué la opción ${correctOptObj.letter} sí es la correcta?
+                    ✅ ¿Por qué la ${correctOptObj.letter} SÍ es la correcta?
                   </div>
                   <div style="font-size:0.88rem; margin-bottom:6px;">
                     <strong>Debiste marcar:</strong> «${escapeHtml(correctOptObj.text)}»
                   </div>
                   <div style="font-size:0.86rem; color:var(--text-main);">
-                    ${escapeHtml(correctOptObj.why || '')}
+                    ${escapeHtml(getSimpleOptionWhy(dispQ, correctOptObj))}
                   </div>
                 </div>
               </div>
             ` : `
               <div class="diagnostic-card diag-right" style="margin-bottom:16px;">
                 <div style="font-weight:800; color:var(--success); margin-bottom:6px;">
-                  ✅ ¿Por qué está bien tu respuesta (${correctOptObj ? correctOptObj.letter : currentQ.correct})?
+                  ✅ En palabras sencillas: ¿Por qué acertaste con la ${correctOptObj ? correctOptObj.letter : dispQ.correct}?
                 </div>
                 <div style="font-size:0.88rem; margin-bottom:6px;">
                   <strong>Respuesta elegida:</strong> «${escapeHtml(correctOptObj ? correctOptObj.text : '')}»
                 </div>
                 <div style="font-size:0.86rem; color:var(--text-main);">
-                  ${escapeHtml(correctOptObj ? correctOptObj.why : '')}
+                  ${escapeHtml(correctOptObj ? getSimpleOptionWhy(dispQ, correctOptObj) : '')}
                 </div>
               </div>
             `}
 
-            <div style="font-weight:700; font-size:0.92rem; margin-bottom:6px; color:var(--primary);">
-              📚 Explicación Normativa Completa del Caso:
-            </div>
-            <div class="explanation-text">${escapeHtml(currentQ.explanation)}</div>
-
             <div class="fija-alert" style="margin-top:10px;">
-              💡 <strong>Regla de Oro para no fallar en el Examen OECE:</strong> ${escapeHtml(currentQ.examTip)}
+              💡 <strong>Regla de Oro para no fallar en el Examen OECE:</strong> ${escapeHtml(dispQ.examTip)}
             </div>
+
+            <details style="margin-top:10px; background:var(--bg-elevated); padding:10px 14px; border-radius:8px; border:1px solid var(--border-color);">
+              <summary style="cursor:pointer; font-weight:700; font-size:0.9rem; color:var(--primary);">
+                📚 Ver fundamento legal detallado en la Ley N° 32069 (toca para abrir)
+              </summary>
+              <div class="explanation-text" style="margin-top:10px;">${escapeHtml(cleanLegalExplanation(dispQ))}</div>
+            </details>
             <div class="legal-badge-box">
-              <span>⚖️ <strong>Base Legal:</strong> ${escapeHtml(currentQ.legalRef)}</span>
-              <button class="btn btn-outline btn-sm" style="margin-left:auto" onclick="openAcademyModule('${currentQ.module}')">
-                📖 Ver teoría completa de este tema (${currentQ.module})
+              <span>⚖️ <strong>Base Legal:</strong> ${escapeHtml(dispQ.legalRef)}</span>
+              <button class="btn btn-outline btn-sm" style="margin-left:auto" onclick="openAcademyModule('${dispQ.module}')">
+                📖 Ver teoría completa de este tema (${dispQ.module})
               </button>
             </div>
           </div>
@@ -985,8 +1136,18 @@
     }
   };
 
+  window.toggleTrainerShuffle = function (checked) {
+    state.shuffleTrainerOptions = !!checked;
+    trainerShuffledOrder = {};
+    window._fiftyFiftyMap = {};
+    saveState();
+    renderTrainer();
+  };
+
   window.clearSingleAnswer = function (qid) {
     delete state.answered[qid];
+    delete trainerShuffledOrder[qid];
+    if (window._fiftyFiftyMap) delete window._fiftyFiftyMap[qid];
     saveState();
     renderTrainer();
   };
@@ -1018,14 +1179,43 @@
   };
 
   // 4. FLASHCARDS & CHEATSHEET
+  // 4. FLASHCARDS & CHEATSHEET
+  let flashcardShuffleEnabled = false;
+  let flashcardShuffledOrder = [];
+
+  function getActiveFlashcard(cards) {
+    if (!cards || cards.length === 0) return { card: null, pos: 0 };
+    if (!flashcardShuffleEnabled) {
+      if (state.flashcardIndex >= cards.length) state.flashcardIndex = 0;
+      return { card: cards[state.flashcardIndex], pos: state.flashcardIndex };
+    }
+    if (!flashcardShuffledOrder || flashcardShuffledOrder.length !== cards.length) {
+      flashcardShuffledOrder = shuffleArray(cards.map((_, i) => i));
+      state.flashcardIndex = 0;
+    }
+    if (state.flashcardIndex >= flashcardShuffledOrder.length) state.flashcardIndex = 0;
+    return { card: cards[flashcardShuffledOrder[state.flashcardIndex]], pos: state.flashcardIndex };
+  }
+
+  window.toggleFlashcardShuffle = function () {
+    const cards = window.OECE_FLASHCARDS || [];
+    flashcardShuffleEnabled = !flashcardShuffleEnabled;
+    if (flashcardShuffleEnabled) {
+      flashcardShuffledOrder = shuffleArray(cards.map((_, i) => i));
+      state.flashcardIndex = 0;
+    }
+    state.flashcardFlipped = false;
+    renderFlashcards();
+  };
+
   function renderFlashcards() {
     const container = document.getElementById('flashcardsContent');
     if (!container) return;
 
     const cards = window.OECE_FLASHCARDS || [];
     const cheats = window.OECE_CHEATSHEET || [];
-    if (state.flashcardIndex >= cards.length) state.flashcardIndex = 0;
-    const card = cards[state.flashcardIndex];
+    const fcData = getActiveFlashcard(cards);
+    const card = fcData.card;
 
     container.innerHTML = `
       <div class="section-header">
@@ -1033,12 +1223,15 @@
           <h2 class="section-title">⚡ Tarjetas de Memoria Rápida (Flashcards) y Tabla Maestra de Plazos</h2>
           <p style="font-size:0.88rem; color:var(--text-secondary)">Haz clic sobre la tarjeta para voltearla y memorizar los plazos, topes en Soles/UIT y reglas fijas del examen OECE.</p>
         </div>
+        <button class="btn ${flashcardShuffleEnabled ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="toggleFlashcardShuffle()" title="Barajar tarjetas para evitar memorizar el orden">
+          ${flashcardShuffleEnabled ? '🔀 Orden Aleatorio Activo (Re-mezclar)' : '🔀 Activar Orden Aleatorio'}
+        </button>
       </div>
 
       <div class="flashcard-stage">
         <div class="flashcard-inner ${state.flashcardFlipped ? 'flipped' : ''}" onclick="flipFlashcard()">
           <div class="flashcard-cat">
-            Tarjeta ${state.flashcardIndex + 1} de ${cards.length} · ${card.category} ${state.flashcardFlipped ? '· RESPUESTA OFICIAL' : '· PREGUNTA CLAVE'}
+            Tarjeta ${fcData.pos + 1} de ${cards.length}${flashcardShuffleEnabled ? ' (Aleatorio)' : ''} · ${card.category} ${state.flashcardFlipped ? '· RESPUESTA OFICIAL' : '· PREGUNTA CLAVE'}
           </div>
           <div class="flashcard-content">
             ${escapeHtml(state.flashcardFlipped ? card.back : card.front)}
@@ -1116,30 +1309,59 @@
           </div>
 
           <div style="background:var(--bg-elevated); border:1px solid var(--border-color); border-radius:var(--radius-md); padding:18px; margin-bottom:22px;">
-            <h4 style="margin-bottom:8px;">🎯 Escala de Certificación OECE configurada:</h4>
+            <h4 style="margin-bottom:8px;">🎯 Escala Oficial OECE (72 preguntas) vs. Meta de Entrenamiento:</h4>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; font-size:0.85rem;">
               <div style="padding:10px; background:var(--bg-surface); border-radius:8px; border-left:4px solid #3b82f6;">
-                <strong>Nivel Básico:</strong> Puntaje ≥ 58%
+                <strong>Nivel Básico:</strong> Oficial 30/72 (~42%) · Meta Simulador ≥ 58%
               </div>
               <div style="padding:10px; background:var(--bg-surface); border-radius:8px; border-left:4px solid #10b981;">
-                <strong>Nivel Intermedio (Oficial de Compras):</strong> Puntaje ≥ 70%
+                <strong>Nivel Intermedio (Oficial de Compras):</strong> Oficial 43/72 (~60%) · Meta ≥ 70%
               </div>
               <div style="padding:10px; background:var(--bg-surface); border-radius:8px; border-left:4px solid #f59e0b;">
-                <strong>Nivel Avanzado (Oficial de Compras):</strong> Puntaje ≥ 80%
+                <strong>Nivel Avanzado (Jefe DEC):</strong> Oficial 58/72 (~81%) · Meta ≥ 80%
               </div>
             </div>
+            <label style="display:inline-flex; align-items:center; gap:8px; margin-top:14px; font-size:0.85rem; font-weight:700; color:#38bdf8; cursor:pointer; background:rgba(56,189,248,0.12); padding:8px 12px; border-radius:8px; border:1px solid rgba(56,189,248,0.35);">
+              <input type="checkbox" ${state.shuffleExamOptions !== false ? 'checked' : ''} onchange="toggleExamShuffle(this.checked)" />
+              🔀 Mezclar automáticamente el orden de alternativas A/B/C/D en cada pregunta (Evita memorizar posiciones)
+            </label>
           </div>
 
           <h4 style="margin-bottom:12px;">Selecciona la modalidad de Simulacro:</h4>
+          ${(() => {
+            const wrongPoolCount = (window.OECE_QUESTIONS || []).filter(q => state.answered[q.id] && !state.answered[q.id].isCorrect).length;
+            return `
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:16px; margin-bottom:24px;">
+            <div class="module-card" style="border:2px solid #8b5cf6; background:linear-gradient(135deg, rgba(139,92,246,0.12), transparent);">
+              <div>
+                <span class="pill-tag" style="background:rgba(139,92,246,0.22); color:#c4b5fd;">🎯 Réplica Real SICAN · Sin Ayudas</span>
+                <h3 style="margin-top:8px;">Simulacro Modo SICAN Estricto (72 Preg.)</h3>
+                <p class="module-desc" style="margin-top:6px;">Estructura exacta del examen real: <strong>25 Act. Preparatorias + 22 Selección + 25 Ejecución</strong> en <strong>120 min</strong>, <strong>sin 50/50, sin pistas ni corrección inmediata</strong> hasta entregar + control de ritmo (~100s/preg).</p>
+              </div>
+              <button class="btn btn-primary" style="width:100%; background:#7c3aed" onclick="startExam(72, 120, 'STRICT_SICAN', '🎯 Simulacro Real SICAN Estricto (25-22-25)', false, true)">
+                Iniciar Modo SICAN Real (72) →
+              </button>
+            </div>
+
             <div class="module-card" style="border:2px solid var(--primary);">
               <div>
-                <span class="pill-tag">🏆 Estándar Oficial OECE</span>
-                <h3 style="margin-top:8px;">Simulacro Completo (72 Preguntas)</h3>
-                <p class="module-desc" style="margin-top:6px;">Réplica exacta del examen de certificación: 72 preguntas distribuidas proporcionalmente en todas las fases. Duración: <strong>120 minutos</strong>.</p>
+                <span class="pill-tag">🏆 Estándar Oficial Guiado</span>
+                <h3 style="margin-top:8px;">Simulacro Completo Guiado (72 Preguntas)</h3>
+                <p class="module-desc" style="margin-top:6px;">72 preguntas aleatorias con <strong>corrección inmediata opcional, 50/50 y pistas</strong> para estudiar mientras practicas. Duración: <strong>120 minutos</strong>.</p>
               </div>
-              <button class="btn btn-primary" style="width:100%" onclick="startExam(72, 120, 'ALL', 'Simulacro Oficial OECE (72 preg.)')">
-                Iniciar Examen Oficial (72) →
+              <button class="btn btn-primary" style="width:100%" onclick="startExam(72, 120, 'ALL', 'Simulacro Oficial Guiado (72 preg.)')">
+                Iniciar Examen Guiado (72) →
+              </button>
+            </div>
+
+            <div class="module-card" style="border:2px solid #f59e0b;">
+              <div>
+                <span class="pill-tag gold">🔁 Cierra tus Brechas</span>
+                <h3 style="margin-top:8px;">Simulacro Anti-Errores (${wrongPoolCount} Falladas)</h3>
+                <p class="module-desc" style="margin-top:6px;">${wrongPoolCount > 0 ? `Rinde un examen cronometrado exclusivo con tus <strong>${wrongPoolCount} preguntas falladas</strong> (y alternativas mezcladas) para dominarlas antes del SICAN.` : 'Cuando registres preguntas falladas en el Entrenador o Simulacro, aparecerán aquí para reintentarlas.'}</p>
+              </div>
+              <button class="btn btn-gold" style="width:100%" ${wrongPoolCount === 0 ? 'disabled' : ''} onclick="startExam(Math.min(30, ${wrongPoolCount}), Math.max(10, Math.ceil(${wrongPoolCount} * 1.5)), 'MISTAKES_ONLY', '🔁 Simulacro Anti-Errores (Solo Falladas)')">
+                ${wrongPoolCount > 0 ? `Repasar Mis ${Math.min(30, wrongPoolCount)} Falladas →` : 'Sin Errores Pendientes ✓'}
               </button>
             </div>
 
@@ -1197,7 +1419,8 @@
                 Iniciar Muerte Súbita (15) →
               </button>
             </div>
-          </div>
+          </div>`;
+          })()}
 
           <div style="border-top:1px solid var(--border-color); padding-top:18px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
             <span style="font-weight:700; font-size:0.9rem;">O rinde un Simulacro Especializado por Módulo (20 preguntas / 30 min):</span>
@@ -1221,11 +1444,15 @@
     const selected = activeExam.answers[q.id] || null;
     const isFlagged = !!activeExam.flagged[q.id];
     const answeredCount = Object.keys(activeExam.answers).length;
+    const isStrict = !!activeExam.strictSican;
     if (typeof activeExam.instantFeedback === 'undefined') {
-      activeExam.instantFeedback = true;
+      activeExam.instantFeedback = !isStrict;
     }
-    const showInstant = !!activeExam.instantFeedback && !!selected;
+    const showInstant = !isStrict && !!activeExam.instantFeedback && !!selected;
     const isSelectedCorrect = selected === q.correct;
+    const qElapsed = activeExam.questionElapsedSec || 0;
+    const paceColor = qElapsed >= 100 ? '#f87171' : (qElapsed >= 80 ? '#fbbf24' : '#38bdf8');
+    const paceBg = qElapsed >= 100 ? 'rgba(239,68,68,0.18)' : (qElapsed >= 80 ? 'rgba(245,158,11,0.16)' : 'rgba(56,189,248,0.14)');
 
     const correctOptObj = q.options.find(o => o.letter === q.correct) || { text: '', why: '' };
     const selectedOptObj = q.options.find(o => o.letter === selected) || { text: '', why: '' };
@@ -1247,6 +1474,9 @@
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               <span class="pill-tag">${escapeHtml(activeExam.title)}</span>
               <span class="pill-tag gold">Pregunta ${activeExam.currentIndex + 1} de ${activeExam.questions.length}</span>
+              <span id="examPaceBadge" class="pill-tag" style="background:${paceBg}; color:${paceColor}; font-weight:800;">
+                ⏱️ En esta preg.: ${qElapsed}s / ~100s
+              </span>
               ${activeExam.suddenDeath ? `
                 <span class="pill-tag" style="background:rgba(239,68,68,0.2); color:#f87171; font-weight:800;">
                   🔥 Racha Sin Errores: ${activeExam.currentStreak || 0} · 🏆 Récord: ${state.bestSuddenDeathStreak || 0}
@@ -1254,17 +1484,23 @@
               ` : ''}
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:700; cursor:pointer; background:rgba(16,185,129,0.15); color:#34d399; padding:6px 10px; border-radius:6px; border:1px solid rgba(16,185,129,0.4);">
-                <input type="checkbox" ${activeExam.instantFeedback ? 'checked' : ''} onchange="toggleExamInstantFeedback(this.checked)" />
-                ⚡ Corrección Inmediata Activa
-              </label>
-              <button class="btn ${state.highlightClues ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="toggleHighlightClues()" title="Resaltar montos, plazos y palabras gatillo del caso">
-                🖍️ Pistas Clave
-              </button>
-              <button class="btn btn-outline btn-sm" onclick="useFiftyFifty(${q.id})" title="Descartar 2 opciones trampa (50/50)">
-                ✂️ 50/50 Descartar 2
-              </button>
-              <button class="btn btn-outline btn-sm" onclick="speakCurrentQuestion(${q.id})" title="Escuchar pregunta y explicación en voz alta">
+              ${isStrict ? `
+                <span class="pill-tag" style="background:rgba(139,92,246,0.2); color:#c4b5fd; font-weight:800;">
+                  🎯 Modo SICAN Estricto (Sin pistas ni feedback hasta entregar)
+                </span>
+              ` : `
+                <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.8rem; font-weight:700; cursor:pointer; background:rgba(16,185,129,0.15); color:#34d399; padding:6px 10px; border-radius:6px; border:1px solid rgba(16,185,129,0.4);">
+                  <input type="checkbox" ${activeExam.instantFeedback ? 'checked' : ''} onchange="toggleExamInstantFeedback(this.checked)" />
+                  ⚡ Corrección Inmediata Activa
+                </label>
+                <button class="btn ${state.highlightClues ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="toggleHighlightClues()" title="Resaltar montos, plazos y palabras gatillo del caso">
+                  🖍️ Pistas Clave
+                </button>
+                <button class="btn btn-outline btn-sm" onclick="useFiftyFifty(${q.id})" title="Descartar 2 opciones trampa (50/50)">
+                  ✂️ 50/50 Descartar 2
+                </button>
+              `}
+              <button class="btn btn-outline btn-sm" onclick="speakCurrentQuestion(${q.id})" title="Escuchar pregunta en voz alta">
                 🔊 Escuchar
               </button>
               <button class="btn btn-outline btn-sm" onclick="stopSpeech()" title="Detener voz">
@@ -1277,7 +1513,7 @@
           </div>
 
           <div class="question-stem">
-            ${activeExam.currentIndex + 1}. ${formatQuestionStem(q.question)}
+            ${activeExam.currentIndex + 1}. ${formatQuestionStem(q.question, isStrict)}
           </div>
 
           ${showInstant ? `
@@ -1286,18 +1522,18 @@
                 <div style="font-weight:800; font-size:1.04rem; margin-bottom:4px;">
                   🎉 ¡MUY BIEN, ACERTASTE AL INSTANTE! (Opción ${q.correct}) ${activeExam.suddenDeath ? `· 🔥 ¡Llevas ${activeExam.currentStreak || 1} seguida(s) sin fallar!` : ''}
                 </div>
-                <div><strong>¿Por qué es correcta?:</strong> ${escapeHtml(correctOptObj.why || q.explanation)}</div>
+                <div><strong>🗣️ En palabras sencillas:</strong> ${escapeHtml(getSimpleOptionWhy(q, correctOptObj))}</div>
               ` : `
                 <div style="font-weight:800; font-size:1.04rem; margin-bottom:6px;">
-                  ${activeExam.suddenDeath ? '💥 ¡SE ROMPIÓ LA RACHA EN MUERTE SÚBITA! — ' : ''}❌ TE EQUIVOCASTE EN ESTA PREGUNTA (Marcaste la ${selected}, pero la correcta es la ${q.correct})
+                  ${activeExam.suddenDeath ? '💥 ¡SE ROMPIÓ LA RACHA EN MUERTE SÚBITA! — ' : ''}❌ TE EQUIVOCASTE (Marcaste la ${selected}, pero la correcta es la ${q.correct})
                 </div>
                 <div style="margin-bottom:6px;">
-                  <strong>🔴 ¿Por qué fallaste al elegir la Opción ${selected} («${escapeHtml(selectedOptObj.text)}»)?:</strong><br/>
-                  ${escapeHtml(selectedOptObj.why || 'No corresponde a lo establecido en la Ley N° 32069 y su Reglamento.')}
+                  <strong>🔴 ¿Por qué NO es la Opción ${selected} («${escapeHtml(selectedOptObj.text)}»)?:</strong><br/>
+                  ${escapeHtml(getSimpleOptionWhy(q, selectedOptObj))}
                 </div>
                 <div style="padding-top:6px; border-top:1px dashed rgba(248,113,113,0.4); color:#34d399;">
-                  <strong>✅ TENLO EN CUENTA PARA LA PRÓXIMA VEZ — La respuesta correcta es la Opción ${q.correct} («${escapeHtml(correctOptObj.text)}»):</strong><br/>
-                  ${escapeHtml(correctOptObj.why || q.explanation)}
+                  <strong>✅ ¿Por qué SÍ es la Opción ${q.correct} («${escapeHtml(correctOptObj.text)}»)?:</strong><br/>
+                  ${escapeHtml(getSimpleOptionWhy(q, correctOptObj))}
                 </div>
               `}
               <div style="margin-top:10px; display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap;">
@@ -1325,11 +1561,12 @@
               let inlineHtml = '';
               const discardedList = (window._fiftyFiftyMap && window._fiftyFiftyMap[q.id]) || [];
               const isDiscarded = !selected && discardedList.includes(opt.letter);
+              const simpleOptWhy = getSimpleOptionWhy(q, opt);
               if (isDiscarded) {
                 cls += ' discarded-5050';
                 inlineHtml = `
                   <div class="option-inline-feedback feedback-other-wrong">
-                    <strong>✂️ DESCARTADA POR 50/50 · ¿Por qué es trampa?:</strong> ${escapeHtml(opt.why || '')}
+                    <strong>✂️ DESCARTADA POR 50/50 · ¿Por qué NO es esta?:</strong> ${escapeHtml(simpleOptWhy)}
                   </div>
                 `;
               }
@@ -1338,22 +1575,22 @@
                   cls += ' correct';
                   inlineHtml = `
                     <div class="option-inline-feedback feedback-correct">
-                      <strong>${selected === opt.letter ? '🎉 ¡ACERTASTE! ¿Por qué está bien?' : '✅ ESTA ES LA RESPUESTA CORRECTA · Tenla en cuenta para la próxima vez'}:</strong><br/>
-                      ${escapeHtml(opt.why || '')}
+                      <strong>${selected === opt.letter ? '🎉 ¡ACERTASTE! · ¿Por qué SÍ es esta?' : '✅ ESTA ES LA CORRECTA · ¿Por qué SÍ aplica?'}</strong><br/>
+                      ${escapeHtml(simpleOptWhy)}
                     </div>
                   `;
                 } else if (opt.letter === selected) {
                   cls += ' wrong';
                   inlineHtml = `
                     <div class="option-inline-feedback feedback-user-wrong">
-                      <strong>❌ TU ELECCIÓN INCORRECTA · ¿Por qué fallaste aquí?:</strong><br/>
-                      ${escapeHtml(opt.why || '')}
+                      <strong>❌ TU ELECCIÓN INCORRECTA · ¿Por qué NO es esta?</strong><br/>
+                      ${escapeHtml(simpleOptWhy)}
                     </div>
                   `;
                 } else {
                   inlineHtml = `
                     <div class="option-inline-feedback feedback-other-wrong">
-                      <strong>🚫 ¿Por qué se descarta la opción ${opt.letter}?:</strong> ${escapeHtml(opt.why || '')}
+                      <strong>🚫 ¿Por qué NO es la opción ${opt.letter}?:</strong> ${escapeHtml(simpleOptWhy)}
                     </div>
                   `;
                 }
@@ -1381,8 +1618,13 @@
                   : `📌 Corrección Inmediata: Marcaste la opción ${selected}, pero la respuesta correcta es la ${q.correct}`
                 }
               </div>
-              <div class="explanation-text">${escapeHtml(q.explanation)}</div>
               <div class="fija-alert">💡 <strong>Regla de Oro para no volver a fallar:</strong> ${escapeHtml(q.examTip)}</div>
+              <details style="margin-top:10px; background:var(--bg-elevated); padding:10px 14px; border-radius:8px; border:1px solid var(--border-color);">
+                <summary style="cursor:pointer; font-weight:700; font-size:0.88rem; color:var(--primary);">
+                  📚 Ver fundamento legal detallado en la Ley N° 32069 (toca para abrir)
+                </summary>
+                <div class="explanation-text" style="margin-top:10px;">${escapeHtml(cleanLegalExplanation(q))}</div>
+              </details>
             </div>
           ` : ''}
 
@@ -1471,23 +1713,66 @@
     startExam(20, 30, modId, `Simulacro ${mod ? mod.code : modId}`);
   };
 
-  window.startExam = function (count, durationMin, moduleFilter, title, suddenDeath) {
-    let pool = (window.OECE_QUESTIONS || []).filter(q => q.isDuplicateOf === null);
-    if (moduleFilter === 'TOPES_CASUISTICA') {
-      pool = (window.OECE_QUESTIONS || []).filter(q => isTopeOrCasuisticaQuestion(q));
-    } else if (moduleFilter === 'EXTERNAL_SIM') {
-      pool = (window.OECE_QUESTIONS || []).filter(q => q.isExternalSim || q.isWebFija);
-    } else if (moduleFilter === 'WEB_FIJAS') {
-      pool = (window.OECE_QUESTIONS || []).filter(q => q.isWebFija || isTopeOrCasuisticaQuestion(q));
-    } else if (moduleFilter === 'MISTAKES_ONLY') {
-      const wrongPool = (window.OECE_QUESTIONS || []).filter(q => state.answered[q.id] && !state.answered[q.id].isCorrect);
-      if (wrongPool.length > 0) pool = wrongPool;
-    } else if (moduleFilter !== 'ALL') {
-      pool = (window.OECE_QUESTIONS || []).filter(q => q.module === moduleFilter);
+  window.toggleExamShuffle = function (checked) {
+    state.shuffleExamOptions = !!checked;
+    saveState();
+    renderSimulator();
+  };
+
+  window.startExam = function (count, durationMin, moduleFilter, title, suddenDeath, strictSican) {
+    const isStrict = !!strictSican || moduleFilter === 'STRICT_SICAN';
+    let basePool = (window.OECE_QUESTIONS || []).filter(q => q.isDuplicateOf === null);
+    let pickedList = [];
+
+    if (moduleFilter === 'STRICT_SICAN') {
+      const prep = shuffleArray(basePool.filter(q => ['M1', 'M2', 'M3', 'M4'].includes(q.module))).slice(0, 25);
+      const sel = shuffleArray(basePool.filter(q => ['M5', 'M6'].includes(q.module))).slice(0, 22);
+      const exec = shuffleArray(basePool.filter(q => ['M7', 'M8'].includes(q.module))).slice(0, 25);
+      pickedList = [...prep, ...sel, ...exec];
+      if (pickedList.length < 72) {
+        const usedIds = new Set(pickedList.map(x => x.id));
+        const extra = shuffleArray(basePool.filter(x => !usedIds.has(x.id))).slice(0, 72 - pickedList.length);
+        pickedList = [...pickedList, ...extra];
+      }
+    } else {
+      let pool = basePool;
+      if (moduleFilter === 'TOPES_CASUISTICA') {
+        pool = (window.OECE_QUESTIONS || []).filter(q => isTopeOrCasuisticaQuestion(q));
+      } else if (moduleFilter === 'EXTERNAL_SIM') {
+        pool = (window.OECE_QUESTIONS || []).filter(q => q.isExternalSim || q.isWebFija);
+      } else if (moduleFilter === 'WEB_FIJAS') {
+        pool = (window.OECE_QUESTIONS || []).filter(q => q.isWebFija || isTopeOrCasuisticaQuestion(q));
+      } else if (moduleFilter === 'MISTAKES_ONLY') {
+        const wrongPool = (window.OECE_QUESTIONS || []).filter(q => state.answered[q.id] && !state.answered[q.id].isCorrect);
+        if (wrongPool.length > 0) pool = wrongPool;
+      } else if (moduleFilter !== 'ALL') {
+        pool = (window.OECE_QUESTIONS || []).filter(q => q.module === moduleFilter);
+      }
+      pickedList = shuffleArray(pool).slice(0, Math.min(count, pool.length));
     }
-    // Shuffle pool
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
-    const chosen = shuffled.slice(0, Math.min(count, shuffled.length));
+
+    const letters = ['A', 'B', 'C', 'D'];
+    const chosen = pickedList.map(q => {
+      if (state.shuffleExamOptions === false || !Array.isArray(q.options)) return q;
+      const mixed = shuffleArray(q.options);
+      const newOpts = mixed.map((o, idx) => Object.assign({}, o, {
+        origLetter: o.origLetter || o.letter,
+        letter: letters[idx] || o.letter
+      }));
+      const winOpt = newOpts.find(o => o.isCorrect || o.origLetter === q.correct) || newOpts[0];
+      let newExp = q.explanation || '';
+      if (q.correct && winOpt) {
+        newExp = newExp.replace(new RegExp(`Respuesta Correcta:\\s*${q.correct}\\)`, 'g'), `Respuesta Correcta: ${winOpt.letter})`);
+      }
+      return Object.assign({}, q, {
+        origCorrect: q.correct,
+        correct: winOpt ? winOpt.letter : q.correct,
+        options: newOpts,
+        explanation: newExp
+      });
+    });
+
+    window._fiftyFiftyMap = {};
 
     activeExam = {
       id: 'OECE-' + Date.now().toString(36).toUpperCase(),
@@ -1498,7 +1783,9 @@
       currentIndex: 0,
       durationSec: durationMin * 60,
       remainingSec: durationMin * 60,
-      instantFeedback: true,
+      questionElapsedSec: 0,
+      instantFeedback: !isStrict,
+      strictSican: isStrict,
       suddenDeath: !!suddenDeath,
       currentStreak: 0,
       finished: false,
@@ -1512,8 +1799,21 @@
         return;
       }
       activeExam.remainingSec--;
+      activeExam.questionElapsedSec = (activeExam.questionElapsedSec || 0) + 1;
       const timerEl = document.getElementById('examTimerDisplay');
       if (timerEl) timerEl.textContent = formatSeconds(activeExam.remainingSec);
+      const paceEl = document.getElementById('examPaceBadge');
+      if (paceEl) {
+        const qe = activeExam.questionElapsedSec;
+        paceEl.textContent = `⏱️ En esta preg.: ${qe}s / ~100s${qe >= 100 ? ' (¡Avanza!)' : ''}`;
+        if (qe >= 100) {
+          paceEl.style.background = 'rgba(239,68,68,0.18)';
+          paceEl.style.color = '#f87171';
+        } else if (qe >= 80) {
+          paceEl.style.background = 'rgba(245,158,11,0.16)';
+          paceEl.style.color = '#fbbf24';
+        }
+      }
       if (activeExam.remainingSec <= 0) {
         clearInterval(examTimerInterval);
         finishExam(true);
@@ -1540,8 +1840,10 @@
           activeExam.currentStreak = 0;
         }
       }
+      const chosenOpt = (q.options || []).find(o => o.letter === letter);
+      const canonicalLetter = (chosenOpt && chosenOpt.origLetter) || letter;
       state.answered[qid] = {
-        selected: letter,
+        selected: canonicalLetter,
         isCorrect: isOk,
         attempts: (state.answered[qid] ? state.answered[qid].attempts : 0) + 1
       };
@@ -1551,7 +1853,7 @@
   };
 
   window.toggleExamInstantFeedback = function (checked) {
-    if (!activeExam || activeExam.finished) return;
+    if (!activeExam || activeExam.finished || activeExam.strictSican) return;
     activeExam.instantFeedback = !!checked;
     renderSimulator();
   };
@@ -1567,6 +1869,7 @@
     const next = activeExam.currentIndex + delta;
     if (next >= 0 && next < activeExam.questions.length) {
       activeExam.currentIndex = next;
+      activeExam.questionElapsedSec = 0;
       renderSimulator();
     }
   };
@@ -1574,6 +1877,7 @@
   window.jumpExamQuestion = function (idx) {
     if (!activeExam) return;
     activeExam.currentIndex = idx;
+    activeExam.questionElapsedSec = 0;
     renderSimulator();
   };
 
@@ -1593,8 +1897,10 @@
       const isOk = sel === q.correct;
       if (isOk) correctCount++;
       if (sel) {
+        const chosenOpt = (q.options || []).find(o => o.letter === sel);
+        const canonicalSel = (chosenOpt && chosenOpt.origLetter) || sel;
         state.answered[q.id] = {
-          selected: sel,
+          selected: canonicalSel,
           isCorrect: isOk,
           attempts: (state.answered[q.id] ? state.answered[q.id].attempts : 0) + 1
         };
@@ -1698,15 +2004,21 @@
                 return `
                   <div class="option-inline-feedback ${boxCls}" style="margin-top:0;">
                     <div style="font-weight:700; margin-bottom:3px;">${titleBadge} «${escapeHtml(opt.text)}»</div>
-                    <div>${escapeHtml(opt.why || '')}</div>
+                    <div>${escapeHtml(getSimpleOptionWhy(q, opt))}</div>
                   </div>
                 `;
               }).join('')}
             </div>
 
-            <div style="background:var(--bg-elevated); padding:14px; border-radius:8px; font-size:0.88rem; white-space:pre-line;">
-              <strong>📚 Resumen Normativo:</strong>\n${escapeHtml(q.explanation)}
-            </div>
+            ${q.examTip ? `
+              <div class="fija-alert" style="margin-bottom:8px;">
+                💡 <strong>Regla de Oro:</strong> ${escapeHtml(q.examTip)}
+              </div>
+            ` : ''}
+            <details style="background:var(--bg-elevated); padding:10px 14px; border-radius:8px; font-size:0.86rem;">
+              <summary style="cursor:pointer; font-weight:700; color:var(--primary);">📚 Ver sustento normativo completo (toca para abrir)</summary>
+              <div style="margin-top:8px; white-space:pre-line;">${escapeHtml(cleanLegalExplanation(q))}</div>
+            </details>
           </div>
         `;
       }).join('')}
@@ -1887,9 +2199,9 @@
     }
   };
 
-  function formatQuestionStem(rawText) {
+  function formatQuestionStem(rawText, forceNoClues) {
     const safe = escapeHtml(rawText || '');
-    if (!state.highlightClues) return safe;
+    if (forceNoClues || !state.highlightClues) return safe;
     return safe.replace(
       /(\b\d+\s*(?:UIT|días\s+hábiles|días\s+calendario|años|meses|%)|S\/\s*[\d,.\s]+|\b(?:PLADICOP|JPRD|TCP|DEC|Contrato\s+Menor|Licitación\s+Pública(?:\s+Abreviada)?|Concurso\s+Público(?:\s+Abreviado)?|Situación\s+de\s+Emergencia|Contraloría|fraccionamiento|silencio\s+positivo|aprobación\s+automática|vicios\s+ocultos)\b)/gi,
       '<mark style="background:rgba(251,191,36,0.28); color:#fde68a; padding:1px 5px; border-radius:4px; font-weight:800;">$1</mark>'
@@ -1898,14 +2210,18 @@
 
   window._fiftyFiftyMap = {};
   window.useFiftyFifty = function (qid) {
-    const q = (window.OECE_QUESTIONS || []).find(item => item.id === qid);
+    const activeSection = document.querySelector('.view-section.active');
+    const inSim = activeSection && activeSection.id === 'view-simulator' && activeExam;
+    if (inSim && activeExam.strictSican) return;
+    let q = inSim
+      ? activeExam.questions.find(item => item.id === qid)
+      : getTrainerPreparedQuestion((window.OECE_QUESTIONS || []).find(item => item.id === qid));
     if (!q) return;
     const wrongLetters = q.options.filter(o => o.letter !== q.correct).map(o => o.letter);
-    const shuffled = [...wrongLetters].sort(() => Math.random() - 0.5);
+    const shuffled = shuffleArray(wrongLetters);
     window._fiftyFiftyMap[qid] = shuffled.slice(0, 2);
 
-    const activeSection = document.querySelector('.view-section.active');
-    if (activeSection && activeSection.id === 'view-simulator') {
+    if (inSim) {
       renderSimulator();
     } else {
       renderTrainer();
@@ -1953,7 +2269,11 @@
       if (['A', 'B', 'C', 'D'].includes(key)) {
         const filtered = getFilteredTrainerQuestions();
         const q = filtered[state.trainerFilter.currentIndex];
-        if (q) answerTrainerQuestion(q.id, key);
+        if (q) {
+          const dispQ = getTrainerPreparedQuestion(q);
+          const opt = dispQ.options.find(o => o.letter === key);
+          answerTrainerQuestion(q.id, (opt && opt.origLetter) || key);
+        }
       } else if (e.key === 'ArrowRight') {
         stepTrainerQuestion(1);
       } else if (e.key === 'ArrowLeft') {
@@ -1973,6 +2293,7 @@
 
   // 7. SIMULADOR INTERACTIVO DE TOPES, PLAZOS Y CASUÍSTICAS (LABORATORIO DINÁMICO)
   let currentDynamicCase = null;
+  let lastDynamicCaseType = null;
 
   const DYNAMIC_ENTITIES = [
     'AGROBANCO', 'el Ministerio de Desarrollo Agrario y Riego (MIDAGRI)', 'el Ministerio de Salud (MINSA)',
@@ -1982,30 +2303,56 @@
 
   window.generateDynamicCase = function () {
     const entity = DYNAMIC_ENTITIES[Math.floor(Math.random() * DYNAMIC_ENTITIES.length)];
-    const caseTypes = ['BIENES_LP_ABREV', 'BIENES_LP', 'CONSULTORIA_CP', 'OBRA_ADICIONAL', 'OBRA_JPRD', 'EMERGENCIA_MASIVA', 'SERVICIO_MENOR_FRACC'];
-    const picked = caseTypes[Math.floor(Math.random() * caseTypes.length)];
+    const allCaseTypes = [
+      'BIENES_LP_ABREV', 'BIENES_LP', 'CONSULTORIA_CP', 'OBRA_ADICIONAL', 'OBRA_JPRD',
+      'EMERGENCIA_MASIVA', 'SERVICIO_MENOR_FRACC', 'SEGMENTACION_RIESGO', 'APELACION_MYPE',
+      'RETENCION_10_MYPE', 'SUBSANACION_DESIERTO', 'IMPEDIMENTOS_ART30', 'TERMINACION_TRIPLE',
+      'REEMPLAZO_PERSONAL', 'COMPARACION_VS_SIE_CAT'
+    ];
+    const poolTypes = lastDynamicCaseType
+      ? allCaseTypes.filter(t => t !== lastDynamicCaseType)
+      : allCaseTypes;
+    const picked = poolTypes[Math.floor(Math.random() * poolTypes.length)];
+    lastDynamicCaseType = picked;
 
     if (picked === 'BIENES_LP_ABREV') {
       const monto = (Math.floor(Math.random() * 35) + 8) * 10000; // 80,000 to 420,000
       const garantia = Math.round(monto * 0.10);
+      const dobleGar = garantia * 2;
+      const mitadGar = Math.round(garantia / 2);
       currentDynamicCase = {
         badge: 'Caso Práctico: Cuantía y Topes en Bienes',
         scenario: `${entity} requiere adquirir equipos de laboratorio y cómputo especializado (que no se encuentran en Catálogo Electrónico ni cuentan con Ficha Técnica) por una cuantía actualizada de S/ ${monto.toLocaleString('es-PE')}.`,
         q1: {
           label: '1. Según los topes del Reglamento D.S. N° 009-2025-EF, ¿qué procedimiento de selección corresponde convocar?',
-          options: ['Licitación Pública Abreviada', 'Licitación Pública Ordinaria', 'Concurso Público', 'Contrato Menor (≤ 8 UIT)'],
+          options: [
+            { text: 'Licitación Pública Abreviada', why: `En palabras sencillas: estás comprando BIENES y el monto (S/ ${monto.toLocaleString('es-PE')}) cae entre S/ 42,800 y S/ 485,000. En ese tramo siempre va Licitación Pública Abreviada.` },
+            { text: 'Licitación Pública Ordinaria', why: `No es LP Ordinaria porque ese proceso grande recién aplica cuando los bienes superan los S/ 485,000 (y aquí el monto es menor).` },
+            { text: 'Concurso Público', why: 'No es Concurso Público porque ese procedimiento es solo para SERVICIOS y consultorías; aquí estás comprando bienes (equipos).' },
+            { text: 'Contrato Menor (≤ 8 UIT)', why: `No es Contrato Menor porque ese límite termina en S/ 42,800 (8 UIT), y S/ ${monto.toLocaleString('es-PE')} pasa ese tope.` }
+          ],
           correct: 'Licitación Pública Abreviada',
-          explain: `Como el objeto es BIENES y el monto (S/ ${monto.toLocaleString('es-PE')}) se ubica en el rango entre S/ 42,800 y S/ 485,000, corresponde convocar una Licitación Pública Abreviada.`
+          explain: `Como el objeto es BIENES y el monto (S/ ${monto.toLocaleString('es-PE')}) se ubica entre S/ 42,800 y S/ 485,000, corresponde convocar una Licitación Pública Abreviada.`
         },
         q2: {
           label: '2. Una vez otorgada y notificada la buena pro en el PLADICOP, ¿cuál es el plazo máximo que tiene un postor para interponer Recurso de Apelación?',
-          options: ['5 días hábiles', '8 días hábiles', '10 días calendario', '15 días hábiles'],
+          options: [
+            { text: '5 días hábiles', why: 'En palabras sencillas: en todas las Modalidades Abreviadas (LP o CP Abreviada) el plazo para apelar siempre es el corto: 5 días hábiles.' },
+            { text: '8 días hábiles', why: 'No es 8 días hábiles porque el plazo de 8 días solo se usa en procesos ordinarios (> S/ 485,000), no en modalidades abreviadas.' },
+            { text: '10 días calendario', why: 'Las apelaciones nunca se cuentan en 10 días calendario; siempre se computan en días hábiles (sin sábados, domingos ni feriados).' },
+            { text: '15 días hábiles', why: '15 días hábiles es el plazo para pagar una valorización en obra, no el plazo para apelar una buena pro.' }
+          ],
           correct: '5 días hábiles',
-          explain: 'En todas las Modalidades / Selecciones Abreviadas, el plazo máximo para interponer recurso de apelación es de 5 días hábiles desde la notificación (mientras que en LP/CP ordinaria es de 8 días hábiles).'
+          explain: 'En todas las Modalidades / Selecciones Abreviadas, el plazo máximo para interponer recurso de apelación es de 5 días hábiles desde la notificación (en LP/CP ordinaria es 8 días hábiles).'
         },
         q3: {
           label: '3. Al perfeccionar el contrato, ¿a cuánto asciende la Garantía de Fiel Cumplimiento (10%)?',
-          options: [`S/ ${garantia.toLocaleString('es-PE')}`, `S/ ${(garantia * 2).toLocaleString('es-PE')}`, `S/ ${(garantia / 2).toLocaleString('es-PE')}`, 'No requiere garantía ni RNP'],
+          options: [
+            { text: `S/ ${garantia.toLocaleString('es-PE')}`, why: `En palabras sencillas: la garantía de fiel cumplimiento es el 10% del contrato (el 10% de S/ ${monto.toLocaleString('es-PE')} = S/ ${garantia.toLocaleString('es-PE')}).` },
+            { text: `S/ ${dobleGar.toLocaleString('es-PE')}`, why: `Eso representa el 20% del contrato; la norma fija el 10%, no el doble.` },
+            { text: `S/ ${mitadGar.toLocaleString('es-PE')}`, why: `Eso representa apenas el 5% del contrato; la regla general de fiel cumplimiento es el 10%.` },
+            { text: 'No requiere garantía ni RNP', why: 'Falso: al superar las 8 UIT (S/ 42,800) sí es obligatorio tener RNP vigente y constituir la garantía del 10% (o retención si califica).' }
+          ],
           correct: `S/ ${garantia.toLocaleString('es-PE')}`,
           explain: `La garantía de fiel cumplimiento equivale al 10% del monto del contrato original: 10% de S/ ${monto.toLocaleString('es-PE')} = S/ ${garantia.toLocaleString('es-PE')}.`
         },
@@ -2013,25 +2360,39 @@
       };
     } else if (picked === 'BIENES_LP') {
       const monto = (Math.floor(Math.random() * 40) + 52) * 10000; // 520,000 to 910,000
-      const garantia = Math.round(monto * 0.10);
       currentDynamicCase = {
         badge: 'Caso Práctico: Bienes Mayores a S/ 485,000',
         scenario: `${entity} planifica en su PAC la adquisición de maquinaria pesada e insumos estratégicos por un valor total de S/ ${monto.toLocaleString('es-PE')}.`,
         q1: {
           label: '1. ¿Qué procedimiento competitivo de selección corresponde aplicar por superar el tope de S/ 485,000 en bienes?',
-          options: ['Licitación Pública', 'Licitación Pública Abreviada', 'Concurso Público', 'Comparación de Precios'],
+          options: [
+            { text: 'Licitación Pública', why: `En palabras sencillas: son BIENES y el monto (S/ ${monto.toLocaleString('es-PE')}) supera los S/ 485,000; pasando ese tope siempre toca Licitación Pública Ordinaria.` },
+            { text: 'Licitación Pública Abreviada', why: 'La LP Abreviada solo llega hasta S/ 485,000; al pasarse de esa cifra ya no puedes usar la versión abreviada.' },
+            { text: 'Concurso Público', why: 'El Concurso Público es para SERVICIOS y consultorías; aquí estás comprando bienes (maquinaria).' },
+            { text: 'Comparación de Precios', why: 'Comparación de Precios es solo para bienes/servicios simples de entrega inmediata y baja cuantía, nunca para S/ ' + monto.toLocaleString('es-PE') + '.' }
+          ],
           correct: 'Licitación Pública',
           explain: `Al tratarse de BIENES cuyo monto (S/ ${monto.toLocaleString('es-PE')}) supera el tope de S/ 485,000, el procedimiento obligatorio es la Licitación Pública.`
         },
         q2: {
           label: '2. ¿Cuál es el plazo legal para interponer un Recurso de Apelación contra la buena pro en este procedimiento?',
-          options: ['8 días hábiles', '5 días hábiles', '3 días hábiles', '20 días hábiles'],
+          options: [
+            { text: '8 días hábiles', why: 'En palabras sencillas: como es una Licitación Pública Ordinaria (> S/ 485,000), el plazo para apelar es el largo: 8 días hábiles.' },
+            { text: '5 días hábiles', why: '5 días hábiles es solo para modalidades abreviadas o SIE; en una LP Ordinaria el plazo sube a 8 días hábiles.' },
+            { text: '3 días hábiles', why: '3 días hábiles es el plazo de la entidad para absolver consultas previas, no para presentar apelaciones.' },
+            { text: '20 días hábiles', why: '20 días hábiles es para regularizar emergencias, no para apelar una buena pro.' }
+          ],
           correct: '8 días hábiles',
           explain: 'En Licitación Pública y Concurso Público ordinarios, el plazo para interponer recurso de apelación es de 8 días hábiles desde la notificación en el PLADICOP.'
         },
         q3: {
           label: '3. Durante la difusión previa del requerimiento en PLADICOP, ¿cuál es el plazo mínimo para consultas técnicas de proveedores y el plazo de la entidad para absolverlas?',
-          options: ['5 días hábiles para consultas y 3 días hábiles para absolver', '10 días para consultas y 10 para absolver', '2 días para consultas y 15 para absolver', 'No se publican en PLADICOP'],
+          options: [
+            { text: '5 días hábiles para consultas y 3 días hábiles para absolver', why: 'En palabras sencillas: la regla fija de difusión del requerimiento da 5 días hábiles para que el mercado pregunte y 3 días hábiles para que la entidad responda.' },
+            { text: '10 días para consultas y 10 para absolver', why: 'Esos plazos son inventados: la norma no da 10 y 10, sino 5 días hábiles para consultas y 3 para absolver.' },
+            { text: '2 días para consultas y 15 para absolver', why: 'Invierte la lógica del proceso: el mercado necesita al menos 5 días para revisar y la entidad responde en 3, no al revés.' },
+            { text: 'No se publican en PLADICOP', why: 'Falso: la difusión previa del requerimiento es transparente y se realiza justamente a través del PLADICOP.' }
+          ],
           correct: '5 días hábiles para consultas y 3 días hábiles para absolver',
           explain: 'El Reglamento fija como mínimo 5 días hábiles para formular consultas/comentarios técnicos en PLADICOP y 3 días hábiles para que la entidad contratante los absuelva.'
         },
@@ -2044,19 +2405,34 @@
         scenario: `${entity} requiere contratar la elaboración del Estudio de Impacto Ambiental y Expediente Técnico de un proyecto de inversión por S/ ${monto.toLocaleString('es-PE')}.`,
         q1: {
           label: '1. ¿Qué error cometería la DEC si convoca una Licitación Pública y qué procedimiento es el correcto?',
-          options: ['Corresponde Concurso Público por tratarse de una consultoría mayor a S/ 485,000', 'Corresponde Licitación Pública porque supera S/ 485,000', 'Corresponde Subasta Inversa Electrónica', 'Corresponde Comparación de Precios'],
+          options: [
+            { text: 'Corresponde Concurso Público por tratarse de una consultoría mayor a S/ 485,000', why: 'En palabras sencillas: hacer un expediente técnico o estudio ambiental es un servicio intelectual (Consultoría), y como pasa de S/ 485,000 siempre va por Concurso Público.' },
+            { text: 'Corresponde Licitación Pública porque supera S/ 485,000', why: 'Ese es el error clásico: la Licitación Pública es solo para bienes u obras físicas, no para estudios ni consultorías.' },
+            { text: 'Corresponde Subasta Inversa Electrónica', why: 'No puede ir a Subasta Inversa porque solo aplica a bienes/servicios comunes con Ficha Técnica donde gana el menor precio, nunca estudios técnicos complejos.' },
+            { text: 'Corresponde Comparación de Precios', why: 'Comparación de Precios es para compras simples y rápidas de baja cuantía, jamás para una consultoría de más de medio millón.' }
+          ],
           correct: 'Corresponde Concurso Público por tratarse de una consultoría mayor a S/ 485,000',
           explain: `Toda consultoría (u obra intelectual como expedientes técnicos, supervisión o estudios ambientales) que supera S/ 485,000 se convoca mediante Concurso Público, nunca por Licitación Pública.`
         },
         q2: {
           label: '2. ¿Qué requisito es obligatorio en el expediente de esta consultoría antes de su aprobación?',
-          options: ['Incluir los términos de referencia, presupuesto y la definición obligatoria de los entregables', 'Solo el nombre del consultor elegido a dedo', 'Omitir los entregables hasta el final del contrato', 'Aprobarlo sin participación del área usuaria'],
+          options: [
+            { text: 'Incluir los términos de referencia, presupuesto y la definición obligatoria de los entregables', why: 'En palabras sencillas: en todo estudio o consultoría tienes que dejar por escrito qué se pide (TDR), cuánto cuesta y cuáles son los productos/entregables exactos antes de aprobar el expediente.' },
+            { text: 'Solo el nombre del consultor elegido a dedo', why: 'Ilegal: en contrataciones competitivas no puedes elegir consultores a dedo antes de convocar ni omitir las reglas técnicas.' },
+            { text: 'Omitir los entregables hasta el final del contrato', why: 'Imposible: si no defines los entregables desde el requerimiento, luego no tendrás cómo exigir ni dar conformidad ni pagar avances.' },
+            { text: 'Aprobarlo sin participación del área usuaria', why: 'Incorrecto: el área usuaria es quien tiene la necesidad técnica y obligatoriamente formula el requerimiento/TDR.' }
+          ],
           correct: 'Incluir los términos de referencia, presupuesto y la definición obligatoria de los entregables',
           explain: 'En toda consultoría es obligatorio definir los entregables dentro del requerimiento/expediente y contar con la participación del área usuaria.'
         },
         q3: {
           label: '3. ¿Por cuántos años como mínimo debe conservar la entidad el expediente de contratación una vez culminado y liquidado el contrato?',
-          options: ['Al menos 5 años', 'Solo 1 año', '6 meses', 'Se destruye al día siguiente del pago'],
+          options: [
+            { text: 'Al menos 5 años', why: 'En palabras sencillas: por control posterior y auditoría, la ley obliga a guardar todo expediente de contratación completo por un mínimo de 5 años.' },
+            { text: 'Solo 1 año', why: '1 año es muy poco; las auditorías y plazos por vicios ocultos duran mucho más, por eso la ley exige mínimo 5 años.' },
+            { text: '6 meses', why: '6 meses no alcanza ni para los controles posteriores básicos del año fiscal.' },
+            { text: 'Se destruye al día siguiente del pago', why: 'Prohibido: destruir expedientes públicos impide la fiscalización de la Contraloría y acarrea responsabilidad administrativa/penal.' }
+          ],
           correct: 'Al menos 5 años',
           explain: 'El Reglamento exige conservar los expedientes de contratación por un mínimo de 5 años tras la recepción del bien/servicio o liquidación final.'
         },
@@ -2064,26 +2440,41 @@
       };
     } else if (picked === 'OBRA_ADICIONAL') {
       const montoObra = (Math.floor(Math.random() * 8) + 2) * 1000000; // 2M to 9M
-      const pctAdic = 45;
+      const pctAdic = 36;
       const montoAdic = Math.round(montoObra * (pctAdic / 100));
       currentDynamicCase = {
-        badge: 'Caso Práctico: Topes de Adicionales de Obra (40% y 50%) y Pagos',
-        scenario: `Durante la ejecución de una obra de ${entity} contratada por S/ ${montoObra.toLocaleString('es-PE')}, se requiere aprobar prestaciones adicionales acumuladas por S/ ${montoAdic.toLocaleString('es-PE')} (equivalente al ${pctAdic}% del monto contractual).`,
+        badge: 'Caso Práctico: Adicionales de Obra (Art. 64 Ley 32069) y Pagos',
+        scenario: `Durante la ejecución de una obra (sistema solo construcción) de ${entity} contratada por S/ ${montoObra.toLocaleString('es-PE')}, se requiere aprobar prestaciones adicionales acumuladas por S/ ${montoAdic.toLocaleString('es-PE')} (equivalente al ${pctAdic}% del monto original).`,
         q1: {
-          label: `1. Al representar el ${pctAdic}% del monto del contrato original, ¿qué regla de tope se aplica?`,
-          options: ['Requiere autorización expresa previa porque excede el 40% (sin superar el tope máximo del 50%)', 'Puede aprobarse sin autorización porque es menor al 80%', 'Está prohibido porque ningún adicional puede superar el 10%', 'Se aprueba automáticamente por silencio del residente'],
-          correct: 'Requiere autorización expresa previa porque excede el 40% (sin superar el tope máximo del 50%)',
-          explain: 'En obras, los adicionales que superan el 40% del monto contractual requieren autorización expresa previa, y en ningún caso las modificaciones pueden exceder el 50% del valor original.'
+          label: `1. Al ubicarse en ${pctAdic}% (mayor al 30% y hasta el 50%) según el Art. 64 de la Ley N° 32069, ¿qué autorización exige la ley antes de ejecutarlo y pagarlo?`,
+          options: [
+            { text: 'Aprobación del Titular de la Entidad previa autorización obligatoria de la Contraloría (CGR)', why: `En palabras sencillas: la escalera de obras de la nueva Ley 32069 (Art. 64) es: hasta 15% AGA, de 15% a 30% Titular solo, y pasando el 30% (como aquí con 36%) recién exige permiso previo de la Contraloría antes de ejecutar y pagar.` },
+            { text: 'Lo aprueba directo el residente sin autorización de la Entidad ni CGR', why: 'Error grave: el residente nunca aprueba adicionales por su cuenta y mucho menos pasando el 30% sin autorización previa de la CGR.' },
+            { text: 'Está prohibido porque ningún adicional en obra puede superar el 10%', why: 'Falso: 10% es la garantía o tope de penalidad por mora, pero en obras los adicionales pueden llegar hasta el 50% (con CGR si pasan del 30%).' },
+            { text: 'Se aprueba en vía de regularización después de pagado', why: 'Incorrecto: salvo emergencias muy puntuales, la autorización de la Contraloría es PREVIA a la ejecución y pago, no después.' }
+          ],
+          correct: 'Aprobación del Titular de la Entidad previa autorización obligatoria de la Contraloría (CGR)',
+          explain: 'Art. 64 de la Ley N° 32069 (solo construcción): ≤ 15% aprueba la AGA; > 15% hasta 30% aprueba el Titular de la Entidad (sin CGR); > 30% hasta 50% requiere Titular + autorización previa de la Contraloría General de la República (CGR); > 50% prohibido.'
         },
         q2: {
           label: '2. Al aprobarse el adicional de obra, ¿qué obligación inmediata tiene el contratista respecto a su garantía de fiel cumplimiento?',
-          options: ['Realizar el ajuste (aumento) proporcional de la garantía de fiel cumplimiento', 'Retirar su garantía antes de terminar la obra', 'Reemplazar la carta fianza por un correo simple', 'Ninguna obligación'],
+          options: [
+            { text: 'Realizar el ajuste (aumento) proporcional de la garantía de fiel cumplimiento', why: 'En palabras sencillas: como la garantía siempre debe cubrir el 10% del monto vigente del contrato, si el contrato sube de precio por el adicional, la fianza también debe subir proporcionalmente.' },
+            { text: 'Retirar su garantía antes de terminar la obra', why: 'Prohibido: la garantía se mantiene vigente hasta la liquidación final de la obra, nunca se retira antes.' },
+            { text: 'Reemplazar la carta fianza por un correo simple', why: 'Un correo no respalda financieramente al Estado frente a incumplimientos; se exige carta fianza financiera o póliza vigente.' },
+            { text: 'Ninguna obligación', why: 'Falso: dejar la garantía desactualizada dejaría sin respaldo el nuevo monto incrementado del contrato.' }
+          ],
           correct: 'Realizar el ajuste (aumento) proporcional de la garantía de fiel cumplimiento',
           explain: 'Toda aprobación de prestación adicional que incremente el monto del contrato obliga a actualizar/ajustar proporcionalmente la garantía de fiel cumplimiento (10%).'
         },
         q3: {
           label: '3. Una vez que la entidad otorga la conformidad a una valorización mensual de esta obra, ¿cuál es el plazo máximo legal para efectuar el pago?',
-          options: ['Máximo 15 días hábiles', 'Máximo 60 días calendario', 'Máximo 3 días útiles', 'Al año siguiente'],
+          options: [
+            { text: 'Máximo 15 días hábiles', why: 'En palabras sencillas: aprobada la valorización de obra, la entidad tiene como máximo 15 días hábiles para depositar el pago (o sino corren intereses legales).' },
+            { text: 'Máximo 60 días calendario', why: '60 días es demasiado largo y retrasaría el flujo de la obra; el reglamento protege al contratista con un tope de 15 días hábiles.' },
+            { text: 'Máximo 3 días útiles', why: '3 días es muy corto para el trámite de devengado y giro en Tesorería; el plazo legal es de 15 días hábiles.' },
+            { text: 'Al año siguiente', why: 'Totalmente falso: el pago de valorizaciones es mensual/periódico dentro de los 15 días hábiles tras la conformidad.' }
+          ],
           correct: 'Máximo 15 días hábiles',
           explain: 'Otorgada la conformidad a una valorización, la entidad debe efectuar el pago en un plazo máximo de 15 días hábiles.'
         },
@@ -2096,19 +2487,34 @@
         scenario: `${entity} suscribe un contrato de obra pública con un plazo de ejecución de ${dias} días calendario, constituyendo una Junta de Prevención y Resolución de Disputas (JPRD).`,
         q1: {
           label: '1. ¿Cuál es el límite mínimo de duración contractual que hace obligatoria la JPRD y mediante qué documento se formaliza?',
-          options: ['Mínimo 240 días calendario y se formaliza mediante Contrato Tripartito', 'Mínimo 30 días calendario y basta un correo electrónico', 'Mínimo 500 días y se firma solo con la Contraloría', 'No existe plazo mínimo'],
+          options: [
+            { text: 'Mínimo 240 días calendario y se formaliza mediante Contrato Tripartito', why: 'En palabras sencillas: obras largas de al menos 240 días calendario (~8 meses) llevan JPRD obligatoria, y firman 3 partes (Entidad + Contratista/Centro + Adjudicador) en un Contrato Tripartito.' },
+            { text: 'Mínimo 30 días calendario y basta un correo electrónico', why: '30 días es una obra muy corta para necesitar una Junta permanente, y un encargo formal requiere Contrato Tripartito, nunca un simple correo.' },
+            { text: 'Mínimo 500 días y se firma solo con la Contraloría', why: 'El tope es 240 días (no 500) y la Contraloría no firma el contrato de los adjudicadores de la JPRD.' },
+            { text: 'No existe plazo mínimo', why: 'Sí existe un límite exacto fijado en la norma y directiva: 240 días calendario.' }
+          ],
           correct: 'Mínimo 240 días calendario y se formaliza mediante Contrato Tripartito',
           explain: 'El límite mínimo de duración contractual para aplicar obligatoriamente la JPRD es de 240 días calendario y se formaliza mediante Contrato Tripartito (Entidad, Centro y Adjudicador).'
         },
         q2: {
           label: '2. Luego de activado el encargo de la JPRD, ¿en qué plazo máximo debe programarse la primera reunión y cuántos días adicionales puede pedir la JPRD ante una consulta de alta complejidad?',
-          options: ['Primera reunión en máx. 5 días hábiles; extensión por complejidad hasta 15 días hábiles adicionales', 'Primera reunión en 30 días; extensión de 90 días', 'Primera reunión en 1 día; sin extensión posible', 'Primera reunión al terminar la obra'],
+          options: [
+            { text: 'Primera reunión en máx. 5 días hábiles; extensión por complejidad hasta 15 días hábiles adicionales', why: 'En palabras sencillas: la JPRD arranca rápido (primera reunión en máximo 5 días hábiles) y si un problema técnico es muy complejo puede pedir hasta 15 días hábiles extra.' },
+            { text: 'Primera reunión en 30 días; extensión de 90 días', why: 'Esos plazos harían lenta la solución de controversias y paralizarían la obra; la regla real es 5 y hasta 15 días hábiles.' },
+            { text: 'Primera reunión en 1 día; sin extensión posible', why: '1 día es irreal para reunir a todas las partes y sí está prevista una prórroga de hasta 15 días hábiles para casos complejos.' },
+            { text: 'Primera reunión al terminar la obra', why: 'Falso: el objetivo de la JPRD es prevenir conflictos DURANTE la obra para que no se paralice, no al final.' }
+          ],
           correct: 'Primera reunión en máx. 5 días hábiles; extensión por complejidad hasta 15 días hábiles adicionales',
           explain: 'La primera reunión se programa en un máximo de 5 días hábiles tras activarse el encargo, y ante alta complejidad la JPRD puede solicitar hasta 15 días hábiles adicionales.'
         },
         q3: {
           label: '3. Si la JPRD emite una Recomendación vs. una Decisión, ¿cuáles son los plazos exactos para la Entidad?',
-          options: ['Recomendación: 7 días hábiles para pronunciarse | Decisión: firme en 7 días calendario sin objeción y 10 días calendario para iniciar implementación', 'Recomendación: 30 días | Decisión: 60 días', 'Ambas son de 2 días útiles', 'No son vinculantes en ningún caso'],
+          options: [
+            { text: 'Recomendación: 7 días hábiles para pronunciarse | Decisión: firme en 7 días calendario sin objeción y 10 días calendario para iniciar implementación', why: 'En palabras sencillas: la Recomendación da 7 días HÁBILES (es consultiva), pero la Decisión es vinculante y se cuenta en CALENDARIO: 7 días para quedar firme y 10 días para empezar a aplicarla.' },
+            { text: 'Recomendación: 30 días | Decisión: 60 días', why: 'Esos plazos están inventados: en la Directiva 002-2025 todo gira en torno a 7 días y 10 días.' },
+            { text: 'Ambas son de 2 días útiles', why: '2 días hábiles es el plazo para subsanar ofertas en PLADICOP, no para pronunciarse sobre recomendaciones o decisiones de JPRD.' },
+            { text: 'No son vinculantes en ningún caso', why: 'Trampa clásica: la Recomendación es no vinculante, pero la DECISIÓN de la JPRD sí es obligatoria y vinculante para las partes.' }
+          ],
           correct: 'Recomendación: 7 días hábiles para pronunciarse | Decisión: firme en 7 días calendario sin objeción y 10 días calendario para iniciar implementación',
           explain: '¡Fija absoluta de examen! Recomendación = 7 días hábiles para aceptar/rechazar. Decisión = 7 días calendario para quedar firme sin objeción y 10 días calendario para iniciar su implementación.'
         },
@@ -2120,21 +2526,354 @@
         scenario: `Ante un sismo de nivel 5 e inundaciones severas, ${entity} activa contratos de contingencia y ejecuta 25 contrataciones no competitivas en un mes para atender la emergencia.`,
         q1: {
           label: '1. ¿Qué condición es indispensable para los Contratos de Contingencia y qué modalidad de pago utilizan para bienes/servicios escasos en emergencias?',
-          options: ['Su ejecución está condicionada a un evento futuro e incierto y utilizan Pago por Disponibilidad', 'Se ejecutan solo para comprar útiles de oficina con pago al contado', 'Duran máximo 15 días sin evento futuro', 'Solo aplican a consultorías jurídicas'],
+          options: [
+            { text: 'Su ejecución está condicionada a un evento futuro e incierto y utilizan Pago por Disponibilidad', why: 'En palabras sencillas: el contrato de contingencia "duerme" hasta que ocurra el desastre (evento futuro e incierto), y mientras el proveedor mantiene stock listo se le paga por esa disponibilidad.' },
+            { text: 'Se ejecutan solo para comprar útiles de oficina con pago al contado', why: 'Falso: los contratos de contingencia no son para compras rutinarias de oficina, sino para prevenir desabastecimiento ante emergencias graves.' },
+            { text: 'Duran máximo 15 días sin evento futuro', why: 'Incorrecto: al contrario, pueden durar largos periodos (ej. 18 meses o ampliables) justamente porque esperan que ocurra un evento futuro.' },
+            { text: 'Solo aplican a consultorías jurídicas', why: 'Falso: están pensados para bienes y servicios esenciales y escasos críticos durante emergencias (alimentos, maquinaria, logística, salud).' }
+          ],
           correct: 'Su ejecución está condicionada a un evento futuro e incierto y utilizan Pago por Disponibilidad',
-          explain: 'Los Contratos de Contingencia (preparación ante emergencias) están condicionados a un evento futuro e incierto y aplican la modalidad de Pago por Disponibilidad (si el evento no ocurre en 18 meses se mantiene el pago periódico, y a los 3 años puede ampliarse vía adenda).'
+          explain: 'Los Contratos de Contingencia (preparación ante emergencias) están condicionados a un evento futuro e incierto y aplican la modalidad de Pago por Disponibilidad.'
         },
         q2: {
           label: '2. ¿Cuál es el plazo de regularización ordinario para un servicio en emergencia versus el plazo especial cuando se realizan 25 contrataciones directas en un mes?',
-          options: ['Ordinario: 20 días hábiles desde el inicio del servicio | Masivo (25 contrataciones en un mes): 40 días hábiles', 'Ordinario: 5 días | Masivo: 10 días', 'No se regularizan nunca', 'Ordinario: 60 días | Masivo: 120 días'],
+          options: [
+            { text: 'Ordinario: 20 días hábiles desde el inicio del servicio | Masivo (25 contrataciones en un mes): 40 días hábiles', why: 'En palabras sencillas: en emergencias primero atiendes y luego regularizas papeles en 20 días hábiles; pero si tuviste una avalancha de compras (como 25 en un mes), la ley te da el doble: 40 días hábiles.' },
+            { text: 'Ordinario: 5 días | Masivo: 10 días', why: '10 días era de la norma anterior derogada y 5 es aún menor; con la Ley 32069 es 20 días hábiles (y 40 en masivas).' },
+            { text: 'No se regularizan nunca', why: 'Falso: actuar por emergencia no exime de rendir cuentas; toda contratación de emergencia debe regularizarse obligatoriamente en PLADICOP.' },
+            { text: 'Ordinario: 60 días | Masivo: 120 días', why: 'Plazos excesivos inventados: el reglamento pone el tope en 20 días hábiles (ordinaria) y 40 días hábiles (masiva).' }
+          ],
           correct: 'Ordinario: 20 días hábiles desde el inicio del servicio | Masivo (25 contrataciones en un mes): 40 días hábiles',
           explain: 'El plazo máximo ordinario para regularizar una contratación directa de emergencia es de 20 días hábiles, ampliándose a 40 días hábiles ante contrataciones masivas en un mes.'
         },
         q3: {
           label: '3. ¿En qué supuesto se exonera la carta fianza de fiel cumplimiento en emergencia y cuál es el tope de pago adelantado para el Gobierno Nacional?',
-          options: ['Se exonera fianza en contrataciones no competitivas de emergencia realizadas en 72 horas (y tras conformidad en consultoría); adelanto máx. de 30 UIT en Gobierno Nacional', 'Nunca se exonera la fianza y está prohibido el pago adelantado', 'Se exonera en todos los contratos de 5 años y el adelanto es de 500 UIT', 'Solo lo decide el proveedor'],
+          options: [
+            { text: 'Se exonera fianza en contrataciones no competitivas de emergencia realizadas en 72 horas (y tras conformidad en consultoría); adelanto máx. de 30 UIT en Gobierno Nacional', why: 'En palabras sencillas: si la emergencia se atiende de golpe en 72 horas no te van a trabar pidiendo carta fianza antes de entregar, y el Gobierno Nacional puede adelantar hasta 30 UIT.' },
+            { text: 'Nunca se exonera la fianza y está prohibido el pago adelantado', why: 'Falso: en emergencias rápidas (72 horas) sí se exonera la fianza y sí se permiten adelantos tope para responder rápido al desastre.' },
+            { text: 'Se exonera en todos los contratos de 5 años y el adelanto es de 500 UIT', why: 'Falso: la exoneración por 72h no cubre cualquier contrato ordinario de 5 años y el tope de adelanto para Gobierno Nacional es 30 UIT, no 500.' },
+            { text: 'Solo lo decide el proveedor', why: 'Incorrecto: los supuestos de exoneración y los topes de pago adelantado los fija estrictamente el Reglamento, no la voluntad del proveedor.' }
+          ],
           correct: 'Se exonera fianza en contrataciones no competitivas de emergencia realizadas en 72 horas (y tras conformidad en consultoría); adelanto máx. de 30 UIT en Gobierno Nacional',
           explain: 'En emergencias realizadas en 72 horas se exonera la carta fianza de fiel cumplimiento, y el Gobierno Nacional puede otorgar pagos adelantados de hasta 30 UIT.'
+        },
+        userAnswers: {}
+      };
+    } else if (picked === 'SEGMENTACION_RIESGO') {
+      const montoOp = (Math.floor(Math.random() * 4) + 5) * 100000;
+      const montoCrit = (Math.floor(Math.random() * 5) + 6) * 10000;
+      currentDynamicCase = {
+        badge: 'Caso Práctico: Segmentación Cuantía vs. Riesgo (Art. 42 y 125 D.S. 009-2025-EF)',
+        scenario: `La DEC de ${entity} analiza dos necesidades del PAC: Compra A (papel e insumos de oficina por S/ ${montoOp.toLocaleString('es-PE')}, con 11 postores en promedio los últimos 2 años y cero desiertos) y Compra B (repuestos biomédicos por S/ ${montoCrit.toLocaleString('es-PE')}, declarado desierto hace un año con solo 2 postores en promedio).`,
+        q1: {
+          label: '1. Según el artículo 125 del Reglamento D.S. N° 009-2025-EF, ¿cómo se clasifican la Compra A y la Compra B?',
+          options: [
+            { text: 'Compra A: Operacional (alta cuantía, bajo riesgo) | Compra B: Crítica (baja cuantía, alto riesgo)', why: 'En palabras sencillas: Compra A cuesta bastante pero hay 11 proveedores (fácil de comprar = Operacional); Compra B cuesta poco pero antes quedó desierta y casi nadie postula (difícil = Crítica).' },
+            { text: 'Compra A: Crítica | Compra B: Rutinaria', why: 'Las invierte al revés: Compra A tiene mucha competencia (bajo riesgo, no crítica) y Compra B quedó desierta (alto riesgo, no rutinaria).' },
+            { text: 'Ambas son Estratégicas por ser bienes del PAC', why: 'Estratégica es únicamente cuando juntas ALTA cuantía y ALTO riesgo al mismo tiempo, cosa que no ocurre en ninguna de las dos.' },
+            { text: 'Ambas son Contratos Menores excluidos', why: 'Falso: S/ ' + montoOp.toLocaleString('es-PE') + ' y S/ ' + montoCrit.toLocaleString('es-PE') + ' superan las 8 UIT (S/ 42,800), así que sí se segmentan.' }
+          ],
+          correct: 'Compra A: Operacional (alta cuantía, bajo riesgo) | Compra B: Crítica (baja cuantía, alto riesgo)',
+          explain: 'Art. 125 D.S. 009-2025-EF: Compra A tiene alta cuantía (> S/ 485k) pero bajo riesgo (11 postores) = OPERACIONAL. Compra B tiene baja cuantía pero alto riesgo (desierto previo y <= 3 postores en bienes) = CRÍTICA.'
+        },
+        q2: {
+          label: '2. ¿Qué finalidad orienta la estrategia en las categorías de Alto Riesgo (Críticas y Estratégicas) vs. Bajo Riesgo (Rutinarias y Operacionales)?',
+          options: [
+            { text: 'Bajo riesgo: atención oportuna y reducción de costos | Alto riesgo: disminuir los riesgos en la contratación', why: 'En palabras sencillas: en compras fáciles buscas rapidez y ahorrar costos; en compras riesgosas tu prioridad es evitar que el proceso fracase o se quede sin proveedor.' },
+            { text: 'Bajo riesgo: cancelar el proceso | Alto riesgo: comprar solo al precio más bajo sin evaluar calidad', why: 'Todo lo contrario: en alto riesgo priorizar solo el precio barato empeoraría el riesgo de falla o desierto; y nunca buscas cancelar compras fáciles.' },
+            { text: 'Ambas buscan omitir el RNP', why: 'Falso: la segmentación ordena la estrategia de compra, jamás sirve para saltarse la inscripción en el RNP.' },
+            { text: 'No orientan ninguna estrategia', why: 'Incorrecto: la segmentación existe justamente para decidir qué tanta interacción con el mercado y estrategia necesita cada compra.' }
+          ],
+          correct: 'Bajo riesgo: atención oportuna y reducción de costos | Alto riesgo: disminuir los riesgos en la contratación',
+          explain: 'Rutinarios y Operacionales buscan atención oportuna y reducción de costos; Críticos y Estratégicos buscan mitigar/disminuir los riesgos del proceso.'
+        },
+        q3: {
+          label: '3. ¿Qué regla numérica objetiva de los últimos 2 años determina "Alto Riesgo" en bienes y servicios (además de desierto o escasez)?',
+          options: [
+            { text: 'Promedio de postores <= 3 en bienes o <= 2 en servicios', why: 'En palabras sencillas: si en los últimos 2 años se presentaron poquitos postores (3 o menos en bienes, o 2 o menos en servicios), el mercado es riesgoso y sube a Alto Riesgo.' },
+            { text: 'Promedio de postores >= 15 en bienes y >= 10 en servicios', why: 'Al revés: tener 15 o 10 postores significa muchísima competencia y por tanto BAJO riesgo.' },
+            { text: 'Únicamente cuando el monto sea menor a 8 UIT', why: 'Falso: los contratos menores de hasta 8 UIT ni siquiera pasan por esta matriz de segmentación obligatoria.' },
+            { text: 'Cuando exista más de 20 competidores en el mercado', why: 'Si hay más de 20 competidores es una compra súper segura y competitiva (bajo riesgo), jamás alto riesgo.' }
+          ],
+          correct: 'Promedio de postores <= 3 en bienes o <= 2 en servicios',
+          explain: 'Art. 125 D.S. 009-2025-EF: En los últimos 2 años, un proceso desierto, baja concurrencia (<= 3 postores en bienes o <= 2 en servicios) o disponibilidad limitada califican Alto Riesgo.'
+        },
+        userAnswers: {}
+      };
+    } else if (picked === 'APELACION_MYPE') {
+      const monto = (Math.floor(Math.random() * 5) + 6) * 100000; // 600k to 1M (> 50 UIT)
+      const gMype = Math.round(monto * 0.005);
+      const gGen = Math.round(monto * 0.03);
+      currentDynamicCase = {
+        badge: 'Caso Práctico: Apelación, 50 UIT y Garantía MYPE (Arts. 73.2 y 74 Ley 32069)',
+        scenario: `En una Licitación Pública convocada por ${entity} por S/ ${monto.toLocaleString('es-PE')} (mayor a 50 UIT), un postor acreditado como MYPE decide apelar la buena pro dentro del plazo legal.`,
+        q1: {
+          label: '1. ¿Cuál es el plazo máximo en días hábiles para interponer este recurso de apelación y qué autoridad lo resuelve según el Art. 74?',
+          options: [
+            { text: '8 días hábiles, y resuelve el Tribunal de Contrataciones Públicas (TCP) por superar las 50 UIT', why: 'En palabras sencillas: 1) Es LP Ordinaria → 8 días hábiles para apelar; 2) Cuesta más de 50 UIT (S/ 267,500) → sube directo al Tribunal (TCP).' },
+            { text: '5 días hábiles, y resuelve la propia Entidad Contratante (AGA)', why: 'Doble error: 5 días y la AGA son solo para procesos chicos (abreviados y ≤ 50 UIT); aquí es LP Ordinaria y pasa de 50 UIT.' },
+            { text: '15 días calendario, y resuelve el Comité de Selección', why: 'Doble error: la apelación no dura 15 días calendario y el Comité jamás resuelve impugnaciones contra sus propios fallos.' },
+            { text: '3 días hábiles, y resuelve la Contraloría', why: 'Falso: la Contraloría ejerce control gubernamental, no resuelve recursos de apelación de licitaciones.' }
+          ],
+          correct: '8 días hábiles, y resuelve el Tribunal de Contrataciones Públicas (TCP) por superar las 50 UIT',
+          explain: 'Por ser Licitación Pública ordinaria el plazo es 8 días hábiles; por superar las 50 UIT (S/ 267,500), resuelve el Tribunal de Contrataciones Públicas (TCP).'
+        },
+        q2: {
+          label: '2. Por su condición de MYPE acreditada (Art. 73.2 de la Ley N° 32069), ¿a cuánto asciende su garantía por interposición del recurso de apelación?',
+          options: [
+            { text: `0.5% de la cuantía = S/ ${gMype.toLocaleString('es-PE')} (tope 25 UIT)`, why: `En palabras sencillas: la nueva ley da un descuento gigante a las MYPE para que puedan defenderse: pagan solo 0.5% (S/ ${gMype.toLocaleString('es-PE')}) en vez del 3% normal.` },
+            { text: `3% de la cuantía = S/ ${gGen.toLocaleString('es-PE')} (tope 300 UIT)`, why: `El 3% (S/ ${gGen.toLocaleString('es-PE')}) corresponde a empresas grandes/generales; como aquí el postor es MYPE, paga solo 0.5%.` },
+            { text: '10% del contrato por concepto de fiel cumplimiento', why: 'Confunde garantías: 10% es para firmar y ejecutar el contrato ganado, no para presentar un recurso de apelación.' },
+            { text: 'Está totalmente exonerada de garantía en todo monto', why: 'Falso: la MYPE tiene rebaja al 0.5% (tope 25 UIT), pero no está exonerada al 0%; debe presentar su garantía para que admitan la apelación.' }
+          ],
+          correct: `0.5% de la cuantía = S/ ${gMype.toLocaleString('es-PE')} (tope 25 UIT)`,
+          explain: `Art. 73.2 Ley N° 32069: El postor general paga 3% (tope 300 UIT = S/ ${gGen.toLocaleString('es-PE')} aquí), pero la MYPE acreditada paga solo el 0.5% (tope 25 UIT) = S/ ${gMype.toLocaleString('es-PE')}.`
+        },
+        q3: {
+          label: '3. ¿Qué porcentaje pagaría en cambio un postor No-MYPE del régimen general al interponer esa misma apelación?',
+          options: [
+            { text: '3% de la cuantía o ítem impugnado, con un tope de 300 UIT', why: 'En palabras sencillas: si NO es MYPE, se aplica la tarifa estándar del Art. 73.2: el 3% del monto impugnado, con techo máximo de 300 UIT.' },
+            { text: '10% sin límite de UIT', why: '10% es el porcentaje de la garantía de fiel cumplimiento al ganar el contrato, no la garantía para apelar.' },
+            { text: '0.5% con tope de 25 UIT igual que la MYPE', why: 'Ese descuento especial del 0.5% es exclusivo para MYPE acreditadas en el REMYPE, no aplica a empresas grandes.' },
+            { text: '15% en efectivo', why: 'Totalmente inventado: ni es 15% ni se entrega dinero en efectivo.' }
+          ],
+          correct: '3% de la cuantía o ítem impugnado, con un tope de 300 UIT',
+          explain: 'Para postores regulares (No MYPE), el Art. 73.2 fija la garantía por apelación en el 3% con un límite máximo de 300 UIT.'
+        },
+        userAnswers: {}
+      };
+    } else if (picked === 'RETENCION_10_MYPE') {
+      const montoObra = (Math.floor(Math.random() * 4) + 6) * 1000000; // 6M to 9M (> 5M)
+      currentDynamicCase = {
+        badge: 'Caso Práctico: Retención del 10% Garantía Fiel Cumplimiento (Art. 114)',
+        scenario: `${entity} adjudica una obra por S/ ${montoObra.toLocaleString('es-PE')} (superior a S/ 5,000,000) a una empresa acreditada como MYPE, y paralelamente adjudica una compra de bienes por S/ 320,000 a una Gran Empresa (No MYPE). Ambas piden retención del 10% en vez de carta fianza.`,
+        q1: {
+          label: '1. Conforme al Art. 114 del Reglamento D.S. N° 009-2025-EF, ¿la empresa MYPE que ganó la obra de más de S/ 5 millones puede acogerse a la retención del 10%?',
+          options: [
+            { text: 'Sí procede, porque para las MYPE aplica la retención con independencia del monto del contrato', why: 'En palabras sencillas: si la empresa es MYPE acreditada, puede pedir que le retengan el 10% de sus pagos en lugar de sacar carta fianza, SIN importar si la obra cuesta más de 5 millones.' },
+            { text: 'No procede, porque el tope para MYPE en obras es S/ 480,000', why: 'Mezcla dos reglas: S/ 480,000 es el tope en bienes/servicios para empresas NO-MYPE; las MYPE no tienen límite de monto.' },
+            { text: 'No procede, en obras está prohibida la retención del 10%', why: 'Falso: el Art. 114 permite expresamente la retención en obras (hasta 5M en general, y sin tope si es MYPE).' },
+            { text: 'Solo procede si presenta doble carta fianza', why: 'Ilógico: pedir retención sirve justamente para NO tener que emitir carta fianza bancaria.' }
+          ],
+          correct: 'Sí procede, porque para las MYPE aplica la retención con independencia del monto del contrato',
+          explain: 'Art. 114 D.S. N° 009-2025-EF: Cuando el contratista califica como MYPE, la retención de pago del 10% procede SIN LÍMITE DE MONTO.'
+        },
+        q2: {
+          label: '2. Respecto a la Gran Empresa (No MYPE) que ganó bienes por S/ 320,000, ¿hasta qué montos procede la retención para proveedores No MYPE?',
+          options: [
+            { text: 'Sí procede, porque bienes y servicios ≤ S/ 480,000 (y obras ≤ S/ 5,000,000) admiten retención aunque no sea MYPE', why: 'En palabras sencillas: incluso una empresa grande (No MYPE) puede pedir retención del 10% si la compra no supera S/ 480,000 en bienes/servicios (S/ 320,000 sí entra) o S/ 5,000,000 en obras.' },
+            { text: 'No procede, porque el tope en bienes es S/ 42,800', why: 'S/ 42,800 (8 UIT) es el tope de Contrato Menor donde ni siquiera se exige garantía; para pedir retención en B/S el tope es S/ 480,000.' },
+            { text: 'Solo las MYPE pueden acogerse a retención, nadie más', why: 'Falso: esa era una restricción común antes, pero el Art. 114 del D.S. 009-2025-EF amplió la retención a todos hasta S/ 480k (B/S) y S/ 5M (Obras).' },
+            { text: 'En bienes el tope es S/ 5,000,000 igual que en obras', why: 'Error de objetos: S/ 5,000,000 es solo para ejecución de obras; en bienes y servicios el tope para No-MYPE es S/ 480,000.' }
+          ],
+          correct: 'Sí procede, porque bienes y servicios ≤ S/ 480,000 (y obras ≤ S/ 5,000,000) admiten retención aunque no sea MYPE',
+          explain: 'Art. 114 D.S. N° 009-2025-EF: Para proveedores No MYPE procede la retención en bienes/servicios ≤ S/ 480,000 (S/ 320,000 cumple) y en obras ≤ S/ 5,000,000.'
+        },
+        q3: {
+          label: '3. ¿Cómo se descuenta operativamente esta retención del 10% durante los pagos del contrato?',
+          options: [
+            { text: 'De forma prorrateada durante la primera mitad del número total de pagos previstos', why: 'En palabras sencillas: para no ahogar al contratista quitándole todo en el primer pago, el 10% total se reparte de a pocos entre la primera mitad de sus pagos/valorizaciones.' },
+            { text: 'Se retiene el 100% de la primera factura', why: 'Si le quitaran el 100% de su primer pago no tendría capital para avanzar; la norma manda prorratearlo en la primera mitad de pagos.' },
+            { text: 'Se descuenta recién en el último pago', why: 'Dejar la garantía para el final no protegería a la entidad si el contratista incumple a mitad del contrato.' },
+            { text: 'La retiene el banco del proveedor', why: 'El banco no retiene pagos del Estado; es la propia Tesorería de la Entidad Contratante quien retiene ese porcentaje al pagar.' }
+          ],
+          correct: 'De forma prorrateada durante la primera mitad del número total de pagos previstos',
+          explain: 'La retención del 10% se realiza de manera prorrateada en cada pago durante la primera mitad del número total de pagos programados y se devuelve al concluir con conformidad.'
+        },
+        userAnswers: {}
+      };
+    } else if (picked === 'SUBSANACION_DESIERTO') {
+      currentDynamicCase = {
+        badge: 'Caso Práctico: Subsanación (Art. 78.4) y Proceso Desierto (Art. 84)',
+        scenario: `En un procedimiento convocado por ${entity}, un postor omitió foliar 3 páginas y le falta la firma en un anexo formal que no altera el contenido esencial ni el precio. Al mismo tiempo, en otro ítem del mismo proceso ninguna oferta resultó válida y se declaró DESIERTO.`,
+        q1: {
+          label: '1. Según el artículo 78.4 del Reglamento D.S. N° 009-2025-EF y Comunicado 021-2025-OECE, ¿cuál es el plazo para subsanar en PLADICOP y qué prórroga cabe?',
+          options: [
+            { text: '2 días hábiles desde el día siguiente de la notificación, prorrogable por 2 días hábiles adicionales a solicitud', why: 'En palabras sencillas: la nueva norma fijó una regla clara de "2 + 2 días hábiles": tienes 2 días hábiles para subsanar y puedes pedir 2 días hábiles más de prórroga.' },
+            { text: 'De 1 a 3 días hábiles sin prórroga según el D.S. 344-2018-EF', why: '¡Trampa de ley antigua! Ese "1 a 3 días" era del reglamento derogado (Ley 30225); hoy es exactamente 2 + 2 días hábiles.' },
+            { text: '15 días calendario para cambiar el monto de la oferta económica', why: 'Doble error: ni son 15 días ni se permite jamás cambiar el precio/oferta económica mediante subsanación.' },
+            { text: 'No existe subsanación en el D.S. 009-2025-EF', why: 'Falso: por errores formales que no cambian lo esencial (como falta de foliado o firma en un anexo), sí procede subsanar.' }
+          ],
+          correct: '2 días hábiles desde el día siguiente de la notificación, prorrogable por 2 días hábiles adicionales a solicitud',
+          explain: '¡Ojo con simuladores viejos! "1 a 3 días" era de la derogada Ley 30225. El Art. 78.4 vigente fija 2 días hábiles (+ 2 días hábiles adicionales a pedido del postor; silencio positivo en 2 días hábiles).'
+        },
+        q2: {
+          label: '2. ¿Qué pasa si el postor solicita la prórroga adicional de 2 días hábiles y la Entidad guarda silencio durante 2 días hábiles?',
+          options: [
+            { text: 'La prórroga se considera autorizada automáticamente', why: 'En palabras sencillas: si pediste los 2 días hábiles extra y la Entidad se demora más de 2 días hábiles en contestar, la ley te da la razón por silencio positivo (se aprueba automáticamente).' },
+            { text: 'Se declara improcedente y se descalifica la oferta', why: 'Falso: el silencio administrativo aquí juega a favor del postor (aprobación automática), nunca en su contra.' },
+            { text: 'Se anula el procedimiento completo', why: 'Incorrecto: el silencio ante un pedido de prórroga no anula la licitación, simplemente habilita los 2 días adicionales.' },
+            { text: 'El TCP asume la subsanación', why: 'El Tribunal (TCP) solo ve apelaciones o sanciones; la subsanación de ofertas la gestionan la Entidad/evaluadores en PLADICOP.' }
+          ],
+          correct: 'La prórroga se considera autorizada automáticamente',
+          explain: 'Art. 78.4 D.S. N° 009-2025-EF: La solicitud de ampliación de 2 días hábiles se atiende en máx. 2 días hábiles; si no hay pronunciamiento, se considera autorizada automáticamente.'
+        },
+        q3: {
+          label: '3. En el ítem declarado DESIERTO (Art. 84), antes de volver a convocar, ¿cuándo es obligatorio aprobar nuevamente el Expediente de Contratación?',
+          options: [
+            { text: 'Únicamente cuando el informe de causas del desierto determine que debe modificarse algún documento que motivó su aprobación', why: 'En palabras sencillas: si todo el expediente sigue igual y no cambiaste nada, no repites papeleo; solo vuelves a aprobarlo si el informe del desierto obliga a corregir algún documento (ej. precio o TDR).' },
+            { text: 'Siempre sin excepción aunque no cambie ningún documento', why: 'Falso: aprobar de nuevo un expediente sin cambios haría perder tiempo innecesario; por eso el Art. 84 solo lo exige si hubo modificaciones.' },
+            { text: 'Solo cuando lo ordene la Municipalidad al Congreso', why: 'Totalmente absurdo: el Congreso no interviene en la gestión administrativa interna de un procedimiento desierto.' },
+            { text: 'Nunca puede convocarse por segunda vez en el año', why: 'Falso: tras evaluar las causas del desierto, la entidad puede y debe volver a convocar para cubrir la necesidad pública.' }
+          ],
+          correct: 'Únicamente cuando el informe de causas del desierto determine que debe modificarse algún documento que motivó su aprobación',
+          explain: 'Art. 84 D.S. N° 009-2025-EF: Solo si el informe sobre las causas del desierto modifica documentos que sustentaron la aprobación inicial se vuelve a aprobar el expediente.'
+        },
+        userAnswers: {}
+      };
+    } else if (picked === 'IMPEDIMENTOS_ART30') {
+      currentDynamicCase = {
+        badge: 'Caso Práctico: Impedimentos del Art. 30 y Contratos Menores',
+        scenario: `En ${entity}, se adjudica un servicio menor de S/ 24,000 (≤ 8 UIT) a la empresa "Inversiones Andinas S.A.C.", donde el hermano del Gerente General de ${entity} posee el 35% de las acciones y no presentó inscripción vigente en el RNP alegando que "por ser compra menor no aplica la ley".`,
+        q1: {
+          label: '1. Conforme al Art. 30 de la Ley N° 32069, ¿existe impedimento por parentesco y porcentaje societario en esta empresa?',
+          options: [
+            { text: 'Sí existe impedimento: hermano es 2.º grado de consanguinidad y supera el 30% de participación en la empresa', why: 'En sencillo: el Art. 30 prohíbe contratar a parientes hasta el 2.º grado (el hermano lo es) y a empresas donde participen con más del 30% (aquí tiene 35%).' },
+            { text: 'No existe impedimento porque los hermanos son 4.º grado', why: 'Error clásico de parentesco: padres e hijos son 1.º grado; hermanos y abuelos son 2.º grado (y el impedimento abarca hasta el 2.º grado).' },
+            { text: 'Solo hay impedimento si tuviera más del 80% de acciones', why: 'Falso: la valla societaria en el Art. 30 es tener más del 30% de acciones o participación, no 80%.' },
+            { text: 'Los familiares solo están impedidos en el Poder Judicial, no en entidades del Ejecutivo', why: 'Falso: el impedimento del titular/directivos aplica dentro del ámbito de la entidad contratante donde ejercen cargo.' }
+          ],
+          correct: 'Sí existe impedimento: hermano es 2.º grado de consanguinidad y supera el 30% de participación en la empresa',
+          explain: 'Art. 30 Ley N° 32069: Alcanza a cónyuge, conviviente y parientes hasta el 2.º grado de consanguinidad/afinidad, y personas jurídicas con participación superior al 30%.'
+        },
+        q2: {
+          label: '2. ¿Es cierto el argumento de que en Contratos Menores (≤ 8 UIT = S/ 24,000) no aplican el RNP ni los impedimentos del Art. 30?',
+          options: [
+            { text: 'Falso: los Contratos Menores SÍ exigen RNP vigente, SÍ se registran en PLADICOP y SÍ aplican todos los impedimentos del Art. 30', why: 'En sencillo: con la Ley N° 32069 los contratos menores ya no están "sueltos"; desde 1 sol en adelante piden RNP vigente, registro en PLADICOP y respeto total al Art. 30.' },
+            { text: 'Cierto: hasta 8 UIT cualquier familiar puede contratar sin RNP', why: '¡Trampa peligrosa! La Ley N° 32069 reguló expresamente los Contratos Menores para evitar favoritismos en órdenes menores a S/ 42,800.' },
+            { text: 'Solo piden RNP cuando la compra supera los S/ 485,000', why: 'Falso: todo contrato menor o procedimiento competitivo exige inscripción vigente en el RNP.' },
+            { text: 'Solo los consorcios internacionales requieren RNP', why: 'Falso: cualquier proveedor nacional o extranjero que contrate con el Estado peruano debe estar inscrito en el RNP.' }
+          ],
+          correct: 'Falso: los Contratos Menores SÍ exigen RNP vigente, SÍ se registran en PLADICOP y SÍ aplican todos los impedimentos del Art. 30',
+          explain: 'En la Ley N° 32069 los Contratos Menores (≤ 8 UIT) exigen RNP vigente, publicación en PLADICOP y cumplimiento estricto de los impedimentos del Art. 30.'
+        },
+        q3: {
+          label: '3. ¿Pueden aplicarse los impedimentos del Art. 30 por "analogía" o interpretación extensiva a casos no escritos en la ley?',
+          options: [
+            { text: 'No: los impedimentos son taxativos y de interpretación estricta (no cabe analogía)', why: 'En sencillo: al restringir derechos a contratar, los impedimentos solo son los que están escritos letra por letra en el Art. 30; nadie puede inventar nuevos por parecido.' },
+            { text: 'Sí: cada jefe de logística puede crear nuevos impedimentos por analogía', why: 'Prohibido: por principio constitucional y legal, las restricciones de derechos nunca se extienden por analogía.' },
+            { text: 'Sí, si lo aprueba el Área Usuaria por correo', why: 'El Área Usuaria no tiene facultad legislativa para ampliar prohibiciones legales.' },
+            { text: 'Solo aplican por analogía a empresas nuevas', why: 'Falso: en ningún supuesto cabe aplicar impedimentos del Art. 30 por analogía.' }
+          ],
+          correct: 'No: los impedimentos son taxativos y de interpretación estricta (no cabe analogía)',
+          explain: 'Principio de taxatividad: los impedimentos del Art. 30 se aplican estrictamente a los supuestos previstos en la norma, nunca por analogía.'
+        },
+        userAnswers: {}
+      };
+    } else if (picked === 'TERMINACION_TRIPLE') {
+      currentDynamicCase = {
+        badge: 'Caso Práctico: Resolución vs. Terminación Anticipada vs. Nulidad',
+        scenario: `La Oficina de Asesoría Jurídica de ${entity} revisa 3 contratos vigentes: A) El proveedor acumuló 10% de penalidad por mora e incumple; B) Cambió una ley sectorial y desapareció la necesidad institucional sin culpa del proveedor; C) Se comprobó por control posterior que el contratista ganó con una constancia falsa.`,
+        q1: {
+          label: '1. En el Contrato A (acumuló tope de 10% de mora por incumplimiento), ¿qué figura procede y qué ocurre con su garantía?',
+          options: [
+            { text: 'Resolución del contrato por incumplimiento (previos informes técnico/legal) y se ejecuta la garantía de fiel cumplimiento', why: 'En sencillo: si el contratista falla y llega al tope del 10% de mora, la entidad resuelve el contrato por su culpa y cobra su garantía del 10%.' },
+            { text: 'Terminación anticipada con devolución de la garantía', why: 'No es terminación anticipada porque aquí sí hubo culpa e incumplimiento grave del contratista.' },
+            { text: 'Ampliación automática de 60 días de premio', why: 'Absurdo: el retraso injustificado hasta el tope del 10% faculta a resolver, jamás a premiar con más plazo.' },
+            { text: 'Se perdona la mora sin informe alguno', why: 'Ilegal: renunciar a cobrar penalidades ya devengadas genera responsabilidad civil y administrativa.' }
+          ],
+          correct: 'Resolución del contrato por incumplimiento (previos informes técnico/legal) y se ejecuta la garantía de fiel cumplimiento',
+          explain: 'Acumulado el 10% de penalidad por mora o ante incumplimiento irreversible, procede la Resolución del Contrato y se ejecuta la garantía de fiel cumplimiento.'
+        },
+        q2: {
+          label: '2. En el Contrato B (una nueva ley hizo desaparecer la necesidad sin culpa del contratista), ¿qué figura se aplica?',
+          options: [
+            { text: 'Terminación anticipada del contrato por desaparición de la necesidad o cambio institucional', why: 'En sencillo: cuando ya no necesitas el servicio por razones ajenas al proveedor (como cambio de ley o política), no lo castigas con resolución ni nulidad: aplicas Terminación Anticipada.' },
+            { text: 'Resolución culpable sancionando al proveedor ante el TCP', why: 'Injusto e ilegal: el proveedor no cometió ninguna infracción ni incumplió su trabajo.' },
+            { text: 'Nulidad del contrato por vicio oculto', why: 'La nulidad es por ilegalidad grave en el origen (ej. documento falso o impedido), no porque cambie la política institucional después.' },
+            { text: 'Multa del 50% al proveedor', why: 'No corresponde multa alguna cuando el término del contrato ocurre sin culpa del contratista.' }
+          ],
+          correct: 'Terminación anticipada del contrato por desaparición de la necesidad o cambio institucional',
+          explain: 'Cuando desaparece la necesidad pública por cambio institucional o normativo sin culpa del contratista, corresponde la Terminación Anticipada.'
+        },
+        q3: {
+          label: '3. En el Contrato C (se probó presentación de documento falsificado para ganar), ¿qué medida jurídica corresponde?',
+          options: [
+            { text: 'Declaratoria de Nulidad del contrato y comunicación al TCP para sanción', why: 'En sencillo: si el contrato nació con trampa (documento falso), está podrido desde su origen; por eso corresponde declarar la NULIDAD y denunciar ante el TCP.' },
+            { text: 'Simple amonestación verbal manteniendo vigente el contrato', why: 'Prohibido: la falsedad documentaria rompe el principio de integridad y vicia de nulidad el contrato.' },
+            { text: 'Subsanación en 2 días hábiles para cambiar el certificado falso por otro', why: 'Imposible: la subsanación es solo antes de adjudicar para omisiones formales, jamás para tapar documentos falsos.' },
+            { text: 'Terminación anticipada pagando lucro cesante al infractor', why: 'Absurdo: jamás se indemniza o premia a quien presentó documentación falsa.' }
+          ],
+          correct: 'Declaratoria de Nulidad del contrato y comunicación al TCP para sanción',
+          explain: 'La presentación de documentación falsa o inexacta en el procedimiento es causal expresa de Nulidad del Contrato e infracción sancionable por el TCP.'
+        },
+        userAnswers: {}
+      };
+    } else if (picked === 'REEMPLAZO_PERSONAL') {
+      currentDynamicCase = {
+        badge: 'Caso Práctico: Cuaderno de Obra, Personal Clave y Subcontratación',
+        scenario: `Durante la ejecución de una obra de ${entity}, el contratista solicita cambiar al Residente de Obra por motivos de salud proponiendo a un ingeniero con menos experiencia que las bases; además el supervisor pretende llevar el control sin Cuaderno de Obra usando solo actas semanales en Word.`,
+        q1: {
+          label: '1. ¿Qué condición obligatoria debe cumplir el nuevo Residente de Obra para que la entidad apruebe su reemplazo?',
+          options: [
+            { text: 'Contar con igual o mejor calificación profesional y experiencia que la exigida en las bases / perfil evaluado', why: 'En sencillo: si cambias a un profesional clave ofertado, no puedes bajar el nivel técnico; el reemplazo debe ser igual o mejor que el original.' },
+            { text: 'Basta cualquier bachiller mientras el contratista firme una carta simple', why: 'Falso: bajar el perfil del personal clave tras ganar la buena pro burlaría la competencia y calidad.' },
+            { text: 'No requiere aprobación de la entidad para cambiar de residente', why: 'Error: todo cambio de personal clave debe ser evaluado y aprobado por la entidad verificando sus credenciales.' },
+            { text: 'Debe tener menos años de experiencia para ahorrar costos', why: 'Totalmente al revés: la regla fija es "igual o mejor calificación", nunca inferior.' }
+          ],
+          correct: 'Contar con igual o mejor calificación profesional y experiencia que la exigida en las bases / perfil evaluado',
+          explain: 'El reemplazo de personal clave únicamente procede si el nuevo profesional acredita calificaciones iguales o superiores a las del profesional reemplazado.'
+        },
+        q2: {
+          label: '2. ¿Es válido que el supervisor reemplace el Cuaderno de Obra por informes o actas semanales en Word?',
+          options: [
+            { text: 'No es válido: el Cuaderno de Obra (digital/PLADICOP) es obligatorio y no puede sustituirse por simples informes', why: 'En sencillo: en ejecución de obras el Cuaderno de Obra es la bitácora legal obligatoria del proyecto; ningún informe suelto lo reemplaza.' },
+            { text: 'Sí es válido mientras los firme el residente cada fin de mes', why: 'Incorrecto: el reglamento exige llevar obligatoriamente el Cuaderno de Obra durante toda la ejecución.' },
+            { text: 'Solo es obligatorio en obras mayores a S/ 50,000,000', why: 'Falso: el Cuaderno de Obra es obligatorio en ejecución de obras independientemente de ese umbral.' },
+            { text: 'Lo lleva el postor que quedó en segundo lugar', why: 'El segundo lugar no participa en la ejecución contractual; registran anotaciones el Residente y el Inspector/Supervisor.' }
+          ],
+          correct: 'No es válido: el Cuaderno de Obra (digital/PLADICOP) es obligatorio y no puede sustituirse por simples informes',
+          explain: 'El Cuaderno de Obra es el instrumento legal obligatorio donde se anotan las ocurrencias relevantes de la obra y no se reemplaza por informes.'
+        },
+        q3: {
+          label: '3. Si el contratista subcontrata parte permitida de las prestaciones a un tercero, ¿quién responde ante la entidad si ese subcontratista falla?',
+          options: [
+            { text: 'El contratista principal mantiene la responsabilidad total por los actos u omisiones de sus subcontratistas', why: 'En sencillo: para el Estado el único responsable es quien firmó el contrato principal; nunca puede lavarse las manos echándole la culpa a su subcontratista.' },
+            { text: 'Queda exonerado el contratista y la entidad solo demanda al subcontratista', why: 'Falso: la entidad tiene vínculo contractual con el contratista ganador, no con sus terceros.' },
+            { text: 'La responsabilidad pasa al Área Usuaria', why: 'El Área Usuaria verifica calidad y da conformidad, jamás asume responsabilidad por fallas del contratista.' },
+            { text: 'La responsabilidad la asume la DEC automáticamente', why: 'Falso: la responsabilidad de ejecutar bien el contrato siempre es íntegra del contratista.' }
+          ],
+          correct: 'El contratista principal mantiene la responsabilidad total por los actos u omisiones de sus subcontratistas',
+          explain: 'La subcontratación autorizada no libera ni reduce jamás la responsabilidad total del contratista frente a la entidad.'
+        },
+        userAnswers: {}
+      };
+    } else if (picked === 'COMPARACION_VS_SIE_CAT') {
+      currentDynamicCase = {
+        badge: 'Caso Práctico: Catálogo Electrónico vs. Subasta Inversa vs. Comparación',
+        scenario: `La DEC de ${entity} recibe 3 pedidos: 1) Tóner de impresora que figura en el Catálogo Electrónico de Perú Compras (S/ 55,000); 2) Combustible diésel con Ficha Técnica común aprobada (S/ 180,000); y 3) Mobiliario de oficina estándar NO catalogado, disponible de entrega inmediata (S/ 70,000).`,
+        q1: {
+          label: '1. ¿Qué mecanismo obligatorio corresponde al Pedido 1 (Tóner incluido en Catálogo Electrónico de Acuerdo Marco)?',
+          options: [
+            { text: 'Contratar obligatoriamente a través del Catálogo Electrónico de Acuerdo Marco (Perú Compras)', why: 'En sencillo: si el bien o servicio ya está dentro de un Catálogo Electrónico vigente y supera 8 UIT (o según reglas de Perú Compras), la entidad está obligada a comprar ahí antes de convocar otro proceso.' },
+            { text: 'Convocar una Licitación Pública Ordinaria desde cero', why: 'Innecesario e incorrecto: teniendo Catálogo Electrónico vigente, no corresponde armar una licitación ordinaria desde cero.' },
+            { text: 'Usar Comparación de Precios buscando 3 cotizaciones en la calle', why: 'Falso: la Comparación de Precios solo aplica cuando el bien/servicio NO está en Catálogo Electrónico.' },
+            { text: 'Declararlo desierto sin consultar el catálogo', why: 'Sin sentido: aún no existe ningún procedimiento convocado.' }
+          ],
+          correct: 'Contratar obligatoriamente a través del Catálogo Electrónico de Acuerdo Marco (Perú Compras)',
+          explain: 'Cuando un bien o servicio forma parte del Catálogo Electrónico de Acuerdos Marco vigente, su contratación se efectúa por dicha herramienta conforme a las directivas de Perú Compras.'
+        },
+        q2: {
+          label: '2. ¿Qué procedimiento corresponde al Pedido 2 (Combustible con Ficha Técnica común vigente por S/ 180,000) y bajo qué criterio se adjudica?',
+          options: [
+            { text: 'Subasta Inversa Electrónica (SIE), donde los postores pujan en línea y gana el menor precio', why: 'En sencillo: cada vez que veas "Ficha Técnica común aprobada" (ej. combustible, cemento, azúcar), el producto es estándar y se compra por Subasta Inversa Electrónica al menor precio.' },
+            { text: 'Concurso Público con evaluación de proyecto arquitectónico', why: 'Falso: el Concurso Público con evaluación técnica compleja es para servicios o consultorías, nunca para combustible con Ficha Técnica.' },
+            { text: 'Diálogo Competitivo con desarrollo tecnológico', why: 'El Diálogo Competitivo es para soluciones complejas que aún no están definidas en el mercado, no para combustible común.' },
+            { text: 'Compra por Innovación', why: 'Absurdo: el combustible común es un bien estandarizado existente, no una innovación tecnológica.' }
+          ],
+          correct: 'Subasta Inversa Electrónica (SIE), donde los postores pujan en línea y gana el menor precio',
+          explain: 'Los bienes y servicios comunes incluidos en el Listado de Bienes y Servicios Comunes (con Ficha Técnica) se contratan por Subasta Inversa Electrónica (SIE).'
+        },
+        q3: {
+          label: '3. En el Pedido 3 (Mobiliario estándar sin catálogo ni ficha técnica, disponibilidad inmediata por S/ 70,000), ¿por qué encaja Comparación de Precios?',
+          options: [
+            { text: 'Porque es un bien o servicio estándar, fácil de obtener de disponibilidad inmediata en el mercado y de menor cuantía (ej. S/ 70,000)', why: 'En sencillo: Comparación de Precios sirve para compras simples y rápidas ya listas para vender en el mercado (sin catálogo ni ficha técnica), como el caso clásico de S/ 70,000 del balotario.' },
+            { text: 'Porque cuesta menos de 1 UIT y no requiere cotizaciones', why: 'Falso: S/ 70,000 equivale a ~13 UIT (supera 8 UIT), por eso sí requiere procedimiento y comparación de cotizaciones.' },
+            { text: 'Porque es una obra de alta complejidad hospitalaria', why: 'Jamás: en obras o servicios especializados complejos está prohibida la Comparación de Precios.' },
+            { text: 'Porque dura 10 años de fabricación a medida', why: 'Si requiere fabricación larga a medida NO es de disponibilidad inmediata, así que no procede Comparación de Precios.' }
+          ],
+          correct: 'Porque es un bien o servicio estándar, fácil de obtener de disponibilidad inmediata en el mercado y de menor cuantía (ej. S/ 70,000)',
+          explain: 'Comparación de Precios aplica para bienes o servicios de disponibilidad inmediata, fáciles de obtener en el mercado y que no se fabriquen bajo especificaciones complejas.'
         },
         userAnswers: {}
       };
@@ -2144,19 +2883,34 @@
         scenario: `${entity} intenta emitir en el mismo trimestre 6 órdenes de servicio separadas por S/ 35,000 cada una (acumulando S/ 210,000) con el mismo objeto de mantenimiento preventivo de sus sedes regionales, sin haber consolidado el requerimiento.`,
         q1: {
           label: '1. ¿Qué infracción normativa se configura al dividir artificialmente esta necesidad previsible?',
-          options: ['Fraccionamiento ilegal por desagregación artificial para evadir un procedimiento competitivo más riguroso', 'Es válido porque cada orden es menor a 8 UIT', 'Es una Compra Pública de Innovación', 'Es un Acuerdo Marco automático'],
+          options: [
+            { text: 'Fraccionamiento ilegal por desagregación artificial para evadir un procedimiento competitivo más riguroso', why: 'En palabras sencillas: partir una misma necesidad previsible de S/ 210,000 en 6 órdenes chiquitas menores a 8 UIT para evitar hacer un Concurso Público Abreviado es fraccionamiento prohibido.' },
+            { text: 'Es válido porque cada orden es menor a 8 UIT', why: 'Esa es exactamente la trampa del fraccionamiento: el hecho de que cada papelito sea menor a S/ 42,800 no lo vuelve legal si todo forma parte de una misma necesidad.' },
+            { text: 'Es una Compra Pública de Innovación', why: 'La Compra Pública de Innovación es para desarrollar soluciones tecnológicas que no existen en el mercado, no para dividir mantenimientos de rutina.' },
+            { text: 'Es un Acuerdo Marco automático', why: 'Los Catálogos Electrónicos de Acuerdo Marco los gestiona Perú Compras para bienes/servicios catalogados, no tienen nada que ver con partir órdenes directas.' }
+          ],
           correct: 'Fraccionamiento ilegal por desagregación artificial para evadir un procedimiento competitivo más riguroso',
           explain: 'Cuando existe identidad técnica y oportunidad dentro del mismo ejercicio fiscal, la entidad debe consolidar la contratación. Dividirla en compras menores para evadir el procedimiento competitivo (S/ 210,000 correspondía a Concurso Público Abreviado) constituye fraccionamiento ilegal.'
         },
         q2: {
           label: '2. Antes de realizar una contratación menor legítima (ej. limpieza por S/ 38,000 para una sede recién creada), ¿qué debe verificar obligatoriamente la DEC?',
-          options: ['Que no exista una contratación similar previa dentro del mismo ejercicio fiscal y si está cubierta en almacén/PAC', 'Solo que el proveedor tenga redes sociales', 'Pedir permiso al Congreso de la República', 'No verificar nada'],
+          options: [
+            { text: 'Que no exista una contratación similar previa dentro del mismo ejercicio fiscal y si está cubierta en almacén/PAC', why: 'En palabras sencillas: antes de sacar una compra directa menor a 8 UIT, la DEC revisa si este año ya compraron lo mismo (para no caer en fraccionamiento) o si hay stock.' },
+            { text: 'Solo que el proveedor tenga redes sociales', why: 'Irrelevante: la ley pide RNP vigente y verificar ausencia de impedimentos y fraccionamiento, no redes sociales.' },
+            { text: 'Pedir permiso al Congreso de la República', why: 'Falso: cada entidad ejecuta sus contratos menores internamente a través de su DEC sin consultar al Congreso.' },
+            { text: 'No verificar nada', why: 'Peligroso: contratar sin verificar RNP vigente, impedimentos del Art. 30 o fraccionamiento genera nulidad y responsabilidad administrativa.' }
+          ],
           correct: 'Que no exista una contratación similar previa dentro del mismo ejercicio fiscal y si está cubierta en almacén/PAC',
           explain: 'Para no incurrir en fraccionamiento, la DEC debe verificar los antecedentes de contrataciones similares realizadas en los últimos meses dentro del mismo ejercicio fiscal.'
         },
         q3: {
           label: '3. En caso se inicie un Procedimiento Administrativo Sancionador (PAS) ante el TCP por una infracción de un proveedor, ¿cuál es el plazo para presentar descargos y el plazo de la Fase Instructiva?',
-          options: ['10 días hábiles para descargos y máximo 4 meses para que la Fase Instructiva emita su informe final', '2 días para descargos y 12 meses de fase instructiva', '30 días para descargos y 2 años de fase instructiva', 'No existe derecho a descargos'],
+          options: [
+            { text: '10 días hábiles para descargos y máximo 4 meses para que la Fase Instructiva emita su informe final', why: 'En palabras sencillas: en un PAS ante el Tribunal, al proveedor le dan 10 días hábiles para defenderse (descargos) y el órgano instructor tiene hasta 4 meses para emitir su informe.' },
+            { text: '2 días para descargos y 12 meses de fase instructiva', why: 'Plazos cambiados: 2 días es para subsanar ofertas, no para defenderse en un proceso sancionador; y la instrucción dura máximo 4 meses, no 1 año.' },
+            { text: '30 días para descargos y 2 años de fase instructiva', why: 'Plazos excesivos falsos: el PAS actual acortó plazos a 10 días hábiles para descargos y máximo 4 meses para instruir.' },
+            { text: 'No existe derecho a descargos', why: 'Falso: todo procedimiento sancionador respeta el debido proceso, por eso siempre notifican para presentar descargos en 10 días hábiles.' }
+          ],
           correct: '10 días hábiles para descargos y máximo 4 meses para que la Fase Instructiva emita su informe final',
           explain: 'En el PAS del TCP, la Secretaría Técnica (órgano instructor) otorga 10 días hábiles para descargos y cuenta con un máximo de 4 meses para emitir el informe final.'
         },
@@ -2164,11 +2918,33 @@
       };
     }
 
+    ['q1', 'q2', 'q3'].forEach(k => {
+      if (currentDynamicCase[k] && Array.isArray(currentDynamicCase[k].options)) {
+        currentDynamicCase[k].options = shuffleArray(currentDynamicCase[k].options);
+      }
+    });
+
     renderTopesSimulator();
   };
 
-  window.answerDynamicSubQ = function (subKey, selectedVal) {
+  window.reshuffleCurrentDynamicCase = function () {
     if (!currentDynamicCase) return;
+    currentDynamicCase.userAnswers = {};
+    ['q1', 'q2', 'q3'].forEach(k => {
+      if (currentDynamicCase[k] && Array.isArray(currentDynamicCase[k].options)) {
+        currentDynamicCase[k].options = shuffleArray(currentDynamicCase[k].options);
+      }
+    });
+    renderTopesSimulator();
+  };
+
+  window.answerDynamicSubQ = function (subKey, optIdx) {
+    if (!currentDynamicCase || !currentDynamicCase[subKey]) return;
+    const rawOpt = typeof optIdx === 'number'
+      ? currentDynamicCase[subKey].options[optIdx]
+      : optIdx;
+    const selectedVal = typeof rawOpt === 'string' ? rawOpt : (rawOpt && rawOpt.text);
+    if (typeof selectedVal === 'undefined') return;
     const prev = currentDynamicCase.userAnswers[subKey];
     currentDynamicCase.userAnswers[subKey] = selectedVal;
     if (!prev) {
@@ -2194,95 +2970,220 @@
     {
       badge: '💰 TOPE EN UIT / SOLES',
       prompt: 'Una entidad necesita comprar repuestos por S/ 36,000 (equivale a ~6.7 UIT). ¿Qué figura aplica?',
-      options: ['Contrato Menor (≤ 8 UIT)', 'LP Abreviada (> 8 UIT)', 'Comparación de Precios Ordinaria', 'Subasta Inversa Electrónica obligatoria'],
+      options: [
+        { text: 'Contrato Menor (≤ 8 UIT)', why: 'En sencillo: todo lo que cuesta hasta 8 UIT (S/ 42,800) se maneja como Contrato Menor (con RNP y registro en PLADICOP).' },
+        { text: 'LP Abreviada (> 8 UIT)', why: 'No es LP Abreviada porque ese procedimiento recién empieza cuando superas S/ 42,800 (8 UIT), y aquí es S/ 36,000.' },
+        { text: 'Comparación de Precios Ordinaria', why: 'La Comparación de Precios aplica encima de 8 UIT para bienes/servicios simples de entrega inmediata, no por debajo de 8 UIT.' },
+        { text: 'Subasta Inversa Electrónica obligatoria', why: 'Tampoco va a SIE obligatoria cuando el monto es igual o menor a 8 UIT (S/ 42,800).' }
+      ],
       correct: 'Contrato Menor (≤ 8 UIT)',
-      mnemonic: '🧠 Truco «El 8 Mágico»: Todo lo que sea menor o igual a 8 UIT (S/ 42,800) es SIEMPRE Contrato Menor (contratación directa no competitiva).'
+      mnemonic: '🧠 Truco «El 8 Mágico»: Todo lo que sea menor o igual a 8 UIT (S/ 42,800) es SIEMPRE Contrato Menor (con RNP vigente, registro PLADICOP e impedimentos Art. 30).'
     },
     {
-      badge: '🏛️ COMPETENCIA DE APELACIÓN',
+      badge: '🏛️ COMPETENCIA DE APELACIÓN (ART. 74)',
       prompt: 'El proceso de selección tiene una cuantía de S/ 310,000 (~58 UIT) y un postor apela la buena pro. ¿Quién resuelve?',
-      options: ['El Titular de la Entidad (≤ 50 UIT)', 'El Tribunal de Contrataciones Públicas - TCP (> 50 UIT)', 'El Juez Contencioso Administrativo', 'La JPRD'],
+      options: [
+        { text: 'El Tribunal de Contrataciones Públicas - TCP (> 50 UIT)', why: 'En sencillo: la línea divisoria es 50 UIT (S/ 267,500). Como S/ 310,000 supera 50 UIT, sube directo al Tribunal (TCP).' },
+        { text: 'La Entidad Contratante / AGA (≤ 50 UIT)', why: 'La Entidad (AGA) solo resuelve apelaciones hasta 50 UIT (S/ 267,500); S/ 310,000 ya superó ese tope.' },
+        { text: 'El Juez Contencioso Administrativo', why: 'Al Poder Judicial recién vas después de agotar la vía administrativa (cuando el TCP o AGA ya resolvió).' },
+        { text: 'La JPRD', why: 'La JPRD solo ve controversias técnicas durante la ejecución de una obra ya contratada, no apelaciones de licitación.' }
+      ],
       correct: 'El Tribunal de Contrataciones Públicas - TCP (> 50 UIT)',
-      mnemonic: '🧠 Truco «Media Centena = 50 UIT»: Hasta 50 UIT (S/ 267,500) resuelve la Entidad. Si pasa 1 sol de 50 UIT, sube directo al Tribunal (TCP).'
+      mnemonic: '🧠 Truco «Media Centena = 50 UIT»: Hasta 50 UIT (S/ 267,500) resuelve la Entidad (AGA). Si pasa 1 sol de 50 UIT, sube directo al Tribunal (TCP).'
     },
     {
       badge: '⏱️ PLAZO DE APELACIÓN',
       prompt: 'Se otorgó la buena pro en una Licitación Pública Abreviada (S/ 190,000). ¿Cuántos días hábiles hay para apelar?',
-      options: ['5 días hábiles', '8 días hábiles', '3 días hábiles', '10 días hábiles'],
+      options: [
+        { text: '5 días hábiles', why: 'En sencillo: todas las modalidades abreviadas (LP/CP Abreviada), SIE y Comparación de Precios tienen el plazo corto: 5 días hábiles.' },
+        { text: '8 días hábiles', why: '8 días hábiles es solo para procesos ordinarios grandes (> S/ 485,000), no para una LP Abreviada.' },
+        { text: '3 días hábiles', why: '3 días hábiles es el plazo para absolver consultas técnicas previas, no el plazo para presentar una apelación.' },
+        { text: '10 días hábiles', why: '10 días hábiles es el plazo de la entidad para resolver ampliaciones contractuales o descargos PAS, no para apelar buena pro.' }
+      ],
       correct: '5 días hábiles',
       mnemonic: '🧠 Truco «Mano Chica (5) vs. Mano Grande (8)»: Modalidades Abreviadas / SIE / Comparación de Precios = 5 días hábiles. LP y CP Ordinarias = 8 días hábiles.'
     },
     {
       badge: '⏱️ PLAZO DE APELACIÓN',
       prompt: 'Se otorgó la buena pro en una Licitación Pública Ordinaria (S/ 850,000). ¿Cuántos días hábiles hay para apelar?',
-      options: ['5 días hábiles', '8 días hábiles', '10 días hábiles', '15 días hábiles'],
+      options: [
+        { text: '8 días hábiles', why: 'En sencillo: al superar S/ 485,000 es una Licitación Pública Ordinaria (proceso grande), así que el plazo para apelar sube a 8 días hábiles.' },
+        { text: '5 días hábiles', why: '5 días hábiles es únicamente para modalidades abreviadas, no para procesos ordinarios de más de S/ 485,000.' },
+        { text: '10 días hábiles', why: 'La ley solo prevé 5 u 8 días hábiles para apelar; 10 días hábiles es para ampliaciones contractuales o descargos.' },
+        { text: '15 días hábiles', why: '15 días hábiles es el tope para pagar valorizaciones de obra, nunca para apelar una buena pro.' }
+      ],
       correct: '8 días hábiles',
       mnemonic: '🧠 Truco «Mano Chica (5) vs. Mano Grande (8)»: Como supera S/ 485,000 es LP Ordinaria (proceso grande) -> Plazo grande de 8 días hábiles.'
     },
     {
       badge: '📊 ESCALERA DE PORCENTAJES',
       prompt: '¿Cuál es el porcentaje que se retiene como Garantía de Fiel Cumplimiento y también el tope máximo de penalidad por mora?',
-      options: ['10% del monto del contrato vigente', '15% del monto del contrato', '25% del monto del contrato', '5% del monto del contrato'],
+      options: [
+        { text: '10% del monto del contrato vigente', why: 'En sencillo: recuerda el 10% doble — la garantía de fiel cumplimiento vale 10% y el tope de penalidad por mora también llega hasta 10%.' },
+        { text: '15% del monto del contrato', why: '15% es el límite hasta donde la AGA aprueba adicionales en obras, no la garantía ni el tope de penalidades.' },
+        { text: '25% del monto del contrato', why: '25% es el límite de adicionales/reducciones en bienes, servicios y consultoría, no el porcentaje de garantía o mora.' },
+        { text: '5% del monto del contrato', why: '5% está muy por debajo del porcentaje oficial fijado por la norma (que es 10%).' }
+      ],
       correct: '10% del monto del contrato vigente',
       mnemonic: '🧠 Truco «El 10% Doble»: Tanto la Garantía de Fiel Cumplimiento como el tope máximo de Penalidades (mora u otras) son exactamente el 10%.'
     },
     {
       badge: '📊 ESCALERA DE PORCENTAJES',
       prompt: 'En un contrato de Bienes, Servicios o Consultoría de Obra, ¿hasta qué porcentaje puede ordenar la Entidad prestaciones adicionales o reducciones?',
-      options: ['Hasta el 25% del monto del contrato original', 'Hasta el 15% del monto del contrato', 'Hasta el 30% del monto del contrato', 'Hasta el 50% del monto del contrato'],
+      options: [
+        { text: 'Hasta el 25% del monto del contrato original', why: 'En sencillo: en bienes, servicios y consultorías la regla es siempre un cuarto del contrato = hasta el 25%.' },
+        { text: 'Hasta el 15% del monto del contrato', why: '15% es el primer escalón de adicionales en ejecución de OBRAS (cuando aprueba la AGA), no en bienes o servicios.' },
+        { text: 'Hasta el 30% del monto del contrato', why: '30% es un umbral de OBRAS (Art. 64) y también tope societario Art. 30, pero en bienes/servicios/consultorías el techo es 25%.' },
+        { text: 'Hasta el 50% del monto del contrato', why: '50% es el techo absoluto prohibido únicamente en ejecución de OBRAS; en bienes y servicios el tope máximo es 25%.' }
+      ],
       correct: 'Hasta el 25% del monto del contrato original',
       mnemonic: '🧠 Truco «Un Cuarto de Queso (25%)»: Para bienes, servicios y consultorías, el límite de adicionales y reducciones es siempre 1/4 del contrato = 25%.'
     },
     {
-      badge: '🏗️ ESCALERA DE PORCENTAJES EN OBRAS',
-      prompt: 'En Ejecución de Obras, ¿cuál es el tope de adicionales que aprueba directamente el Titular de la Entidad sin ir a la Contraloría?',
-      options: ['Hasta el 15% del monto original', 'Hasta el 30% del monto original', 'Hasta el 50% del monto original', 'Hasta el 10% del monto original'],
-      correct: 'Hasta el 15% del monto original',
-      mnemonic: '🧠 Truco «Escalera de Obras 15% -> 30% -> 50%»: ≤15% aprueba el Titular solo; >15% hasta 30% requiere autorización previa de la CGR; >30% hasta 50% es excepcional.'
+      badge: '🏗️ ADICIONALES DE OBRA (ART. 64 LEY 32069)',
+      prompt: 'En obras (solo construcción) bajo el Art. 64 de la Ley N° 32069, ¿a partir de qué porcentaje acumulado se exige autorización previa obligatoria de la Contraloría (CGR)?',
+      options: [
+        { text: 'Cuando supera el 30% y hasta el 50% del monto original', why: 'En sencillo: la Ley 32069 subió el umbral de la CGR del antiguo 15% al 30%. Hoy hasta 15% aprueba AGA, hasta 30% el Titular solo, y pasando el 30% (hasta 50%) interviene la CGR.' },
+        { text: 'A partir del 15.1% inmediatamente', why: '¡Trampa de la ley derogada! En la vieja Ley 30225 desde >15% iba a CGR, pero con la nueva Ley 32069 del 15% al 30% lo aprueba solo el Titular.' },
+        { text: 'Desde el 5% hasta el 15%', why: 'Entre 0% y 15% ni siquiera sube al Titular ni a CGR: lo aprueba directamente la AGA de la entidad.' },
+        { text: 'En la Ley 32069 nunca interviene la CGR ni al 45%', why: 'Falso: cuando el adicional acumulado de obra pasa del 30% (ej. 45%) sí es obligatoria la autorización previa de la Contraloría.' }
+      ],
+      correct: 'Cuando supera el 30% y hasta el 50% del monto original',
+      mnemonic: '🧠 Truco Art. 64 Ley 32069: ≤15% aprueba AGA | >15% a 30% aprueba el Titular (sin CGR) | >30% a 50% exige autorización previa de la CGR | >50% prohibido.'
     },
     {
       badge: '🏗️ ESCALERA DE PORCENTAJES EN OBRAS',
       prompt: 'En una obra pública, ¿qué ocurre si las prestaciones adicionales acumuladas superan el 50% del monto original del contrato?',
-      options: ['Se resuelve el contrato de pleno derecho', 'Se pide permiso al MEF', 'Se firma una adenda indefinida', 'Se somete a JPRD'],
-      correct: 'Se resuelve el contrato de pleno derecho',
-      mnemonic: '🧠 Truco «Mitad = Muerte del Contrato (50%)»: Ninguna obra soporta más de 50% de adicionales; pasando el 50% se resuelve el contrato.'
+      options: [
+        { text: 'Se resuelve el contrato (límite máximo absoluto prohibido)', why: 'En sencillo: 50% es la línea roja infranqueable en obras; si necesitas más del 50%, la ley prohíbe seguir modificando ese contrato y toca resolverlo.' },
+        { text: 'Se pide permiso al MEF para llegar al 80%', why: 'Ni el MEF ni la Contraloría pueden autorizar adicionales por encima del 50% en un contrato de obra.' },
+        { text: 'Se firma una adenda indefinida', why: 'Ilegal: no existen adendas sin tope ni ilimitadas para ampliar obras por encima del 50%.' },
+        { text: 'Se somete a Comparación de Precios', why: 'Comparación de Precios es un procedimiento competitivo para bienes/servicios simples, jamás sirve para ampliar adicionales de obra > 50%.' }
+      ],
+      correct: 'Se resuelve el contrato (límite máximo absoluto prohibido)',
+      mnemonic: '🧠 Truco «Mitad = Muerte del Contrato (50%)»: Ninguna obra soporta más de 50% de adicionales; pasando el 50% se resuelve.'
     },
     {
       badge: '⚖️ JPRD EN OBRAS',
       prompt: '¿A partir de qué plazo de ejecución es OBLIGATORIO incluir la Junta de Prevención y Resolución de Disputas (JPRD) en contratos de obra?',
-      options: ['Obras con plazo igual o mayor a 240 días calendario (~8 meses)', 'Obras mayores a 60 días calendario', 'Todas las obras sin excepción', 'Solo obras mayores a 365 días'],
+      options: [
+        { text: 'Obras con plazo igual o mayor a 240 días calendario (~8 meses)', why: 'En sencillo: si una obra va a durar 8 meses o más (240 días calendario), obligatoriamente debe tener JPRD desde el arranque.' },
+        { text: 'Obras mayores a 60 días calendario', why: '60 días es una obra corta de dos meses donde no resulta obligatorio montar toda una JPRD.' },
+        { text: 'Todas las obras sin excepción', why: 'Falso: las obras de corta duración (< 240 días calendario) no están obligadas a llevar JPRD.' },
+        { text: 'Solo obras mayores a 365 días', why: 'El umbral fijado por la normativa actual es 240 días calendario (~8 meses), no 365 días (1 año).' }
+      ],
       correct: 'Obras con plazo igual o mayor a 240 días calendario (~8 meses)',
       mnemonic: '🧠 Truco «8 Meses x 30 días = 240 días»: Obra larga (≥ 240 días calendario) lleva JPRD obligatoria desde el inicio.'
     },
     {
       badge: '🚨 SITUACIÓN DE EMERGENCIA',
-      prompt: 'Realizada la entrega del bien o primera entrega en Situación de Emergencia, ¿cuál es el plazo máximo para regularizar la documentación?',
-      options: ['Máximo 20 días hábiles', 'Máximo 10 días hábiles', 'Máximo 30 días calendario', 'Máximo 15 días hábiles'],
-      correct: 'Máximo 20 días hábiles',
-      mnemonic: '🧠 Truco «Emergencia 20»: En la nueva Ley 32069 tienes hasta 20 días hábiles para regularizar los informes, expediente y contrato.'
+      prompt: 'Realizada la entrega del bien o primera entrega en Situación de Emergencia, ¿cuál es el plazo máximo ordinario para regularizar la documentación?',
+      options: [
+        { text: 'Máximo 20 días hábiles (40 días hábiles en masivas)', why: 'En sencillo: primero atiendes la urgencia y luego regularizas papeles en 20 días hábiles (o 40 días hábiles si fueron muchas compras de emergencia en un mes).' },
+        { text: 'Máximo 10 días hábiles', why: '¡Trampa de ley antigua! 10 días hábiles era el plazo de la derogada Ley 30225; la Ley 32069 lo amplió a 20 días hábiles.' },
+        { text: 'Máximo 30 días calendario', why: 'La regularización de emergencias no se mide en 30 días calendario, sino en 20 días hábiles (o 40 en masivas).' },
+        { text: 'Máximo 15 días hábiles', why: '15 días hábiles es el plazo para pagar valorizaciones tras conformidad, no para regularizar una emergencia.' }
+      ],
+      correct: 'Máximo 20 días hábiles (40 días hábiles en masivas)',
+      mnemonic: '🧠 Truco «Emergencia 20 / 40»: En la nueva Ley 32069 tienes hasta 20 días hábiles para regularizar (y 40 días hábiles en emergencias masivas).'
     },
     {
       badge: '⏱️ MODIFICACIÓN DE CONTRATO',
       prompt: 'Presentada una solicitud de ampliación de plazo o modificación contractual por el contratista, ¿en cuántos días hábiles resuelve y notifica la Entidad (bienes/servicios)?',
-      options: ['10 días hábiles (si no responde, opera silencio positivo)', '5 días hábiles', '15 días calendario', '30 días hábiles'],
+      options: [
+        { text: '10 días hábiles (si no responde, opera silencio positivo)', why: 'En sencillo: la entidad tiene 10 días hábiles para responder y notificar en PLADICOP; si se duerme y no responde, se aprueba automáticamente.' },
+        { text: '5 días hábiles', why: '5 días hábiles es para apelar abreviadas o hacer consultas previas, pero para resolver una ampliación la entidad dispone de 10 días hábiles.' },
+        { text: '15 días calendario', why: 'El plazo para resolver ampliaciones en B/S se cuenta en días HÁBILES y es de 10 días, no 15 calendario.' },
+        { text: '30 días hábiles', why: '30 días hábiles es el silencio de culminación/recepción de obra, no el plazo para aprobar ampliaciones de B/S.' }
+      ],
       correct: '10 días hábiles (si no responde, opera silencio positivo)',
       mnemonic: '🧠 Truco «10 Días o Gana el Contratista»: Si la Entidad no notifica su decisión en 10 días hábiles, se tiene por APROBADA automáticamente.'
     },
     {
       badge: '🎓 CERTIFICACIÓN SICAN - OECE',
       prompt: 'En el examen oficial de 72 preguntas del OECE, ¿cuáles son los puntajes mínimos para Básico, Intermedio y Avanzado?',
-      options: ['Básico: 30 pts | Intermedio: 43 pts | Avanzado: 58 pts', 'Básico: 25 pts | Intermedio: 40 pts | Avanzado: 50 pts', 'Básico: 36 pts | Intermedio: 50 pts | Avanzado: 65 pts', 'Básico: 20 pts | Intermedio: 35 pts | Avanzado: 55 pts'],
+      options: [
+        { text: 'Básico: 30 pts | Intermedio: 43 pts | Avanzado: 58 pts', why: 'En sencillo: en el SICAN oficial de 72 preguntas exigen 30 pts (42% Básico), 43 pts (60% Intermedio - Oficial de Compras) y 58 pts (81% Avanzado - Jefe DEC).' },
+        { text: 'Básico: 25 pts | Intermedio: 40 pts | Avanzado: 50 pts', why: 'Esos puntajes están por debajo del mínimo real aprobado por OECE (con 40 no alcanzas Intermedio y con 50 no alcanzas Avanzado).' },
+        { text: 'Básico: 36 pts | Intermedio: 50 pts | Avanzado: 65 pts', why: 'Exagera los mínimos: en realidad para Intermedio basta 43 pts (y 58 para Avanzado) sobre las 72 preguntas.' },
+        { text: 'Básico: 20 pts | Intermedio: 35 pts | Avanzado: 55 pts', why: 'Puntajes incorrectos: 20 puntos de 72 es apenas 28% y no certifica en ningún nivel del OECE.' }
+      ],
       correct: 'Básico: 30 pts | Intermedio: 43 pts | Avanzado: 58 pts',
-      mnemonic: '🧠 Truco «30 - 43 - 58 (Vigencia 2 años)»: Oficial de Compras/Comité requiere Intermedio (43 pts) y Jefe DEC requiere Avanzado (58 pts).'
+      mnemonic: '🧠 Truco «30 - 43 - 58 (Vigencia 2 años)»: Oficial de Compras requiere Intermedio (43 pts) y Jefe DEC requiere Avanzado (58 pts).'
+    },
+    {
+      badge: '📝 SUBSANACIÓN OFERTAS (ART. 78.4)',
+      prompt: 'Según el Art. 78.4 del D.S. N° 009-2025-EF, ¿cuál es el plazo exacto para subsanar omisiones formales en la PLADICOP y su prórroga?',
+      options: [
+        { text: '2 días hábiles + 2 días hábiles adicionales a solicitud del postor', why: 'En sencillo: la nueva regla del Art. 78.4 es "2 + 2 días hábiles" (y si el postor pide la prórroga y no le contestan en 2 días, se aprueba sola).' },
+        { text: '1 a 3 días hábiles sin prórroga alguna', why: '¡Trampa clásica de la ley vieja! "1 a 3 días hábiles" pertenecía al derogado D.S. 344-2018-EF (Ley 30225).' },
+        { text: '10 días calendario', why: 'Demasiado largo y en días equivocados: la subsanación de ofertas siempre es corta y en días hábiles (2+2).' },
+        { text: '30 días hábiles', why: '30 días hábiles paralizaría el proceso de selección; ese plazo es para silencio en recepción de obra, no subsanación.' }
+      ],
+      correct: '2 días hábiles + 2 días hábiles adicionales a solicitud del postor',
+      mnemonic: '🧠 Truco «2 + 2 Hábiles (Art. 78.4)»: Olvida el antiguo "1 a 3 días" de la Ley 30225. Ahora son 2 días hábiles prorrogables +2 días más.'
+    },
+    {
+      badge: '🛡️ RETENCIÓN 10% (ART. 114)',
+      prompt: '¿En qué casos procede la RETENCIÓN de pago (10%) como Garantía de Fiel Cumplimiento en lugar de Carta Fianza?',
+      options: [
+        { text: 'B/S ≤ S/ 480,000, Obras ≤ S/ 5,000,000 o contratista MYPE sin tope de monto', why: 'En sencillo: para cualquiera hay tope (Bienes/Servicios hasta 480k y Obras hasta 5 millones), pero si eres MYPE acreditada puedes pedir retención ¡sin importar el monto!' },
+        { text: 'Únicamente contratos menores ≤ 8 UIT', why: 'Falso: en contratos menores (≤ 8 UIT) ni siquiera se exige garantía de fiel cumplimiento.' },
+        { text: 'Solo empresas extranjeras en obras > S/ 50,000,000', why: 'Totalmente al revés: el beneficio busca facilitar el acceso sin carta fianza a contratos menores a 480k/5M y especialmente a las MYPE nacionales.' },
+        { text: 'Nunca procede en obras públicas', why: 'Falso: el Art. 114 del D.S. N° 009-2025-EF sí permite retención en obras (hasta 5M para todos, y sin límite para MYPE).' }
+      ],
+      correct: 'B/S ≤ S/ 480,000, Obras ≤ S/ 5,000,000 o contratista MYPE sin tope de monto',
+      mnemonic: '🧠 Truco Art. 114: 480k en Bienes/Servicios · 5 Millones en Obras · MYPE ¡SIN TOPE DE MONTO!'
+    },
+    {
+      badge: '⚖️ GARANTÍA APELACIÓN MYPE (ART. 73.2)',
+      prompt: '¿Cuál es el porcentaje de la Garantía por Recurso de Apelación para una MYPE acreditada vs. un postor general?',
+      options: [
+        { text: 'MYPE: 0.5% (tope 25 UIT) | General: 3% (tope 300 UIT)', why: 'En sencillo: para que una MYPE pueda apelar sin quedar fuera por plata, la Ley 32069 le cobra solo 0.5% (máx 25 UIT), frente al 3% (máx 300 UIT) normal.' },
+        { text: 'Ambos pagan el 10% del valor del contrato', why: '10% es la garantía de fiel cumplimiento al ganar y firmar contrato, nunca la tasa para presentar una apelación.' },
+        { text: 'MYPE: 5% | General: 1%', why: 'Absurdo e invertido: la MYPE tiene descuento (0.5%, menor que el 3% general), jamás pagaría más que la gran empresa.' },
+        { text: 'No se exige garantía para apelar ante el TCP', why: 'Falso: sin presentar la garantía por interposición del recurso de apelación (0.5% MYPE o 3% general), el recurso se declara inadmisible.' }
+      ],
+      correct: 'MYPE: 0.5% (tope 25 UIT) | General: 3% (tope 300 UIT)',
+      mnemonic: '🧠 Truco Art. 73.2 Ley 32069: La MYPE tiene un súper descuento para apelar: solo 0.5% (máx. 25 UIT), frente al 3% (máx. 300 UIT) del régimen general.'
+    },
+    {
+      badge: '📊 SEGMENTACIÓN ALTO RIESGO (ART. 125)',
+      prompt: 'En la segmentación del Art. 125, ¿qué promedio de postores en los últimos 2 años califica una compra como de ALTO RIESGO?',
+      options: [
+        { text: '≤ 3 postores en bienes o ≤ 2 postores en servicios (o desierto previo)', why: 'En sencillo: si en los últimos 2 años casi nadie postula (3 o menos en bienes, o 2 o menos en servicios) o ya quedó desierto, es compra riesgosa (Alto Riesgo).' },
+        { text: '≥ 10 postores en bienes y servicios', why: 'Al contrario: si postulan 10 o más proveedores hay mucha competencia, por lo que es una compra segura de BAJO riesgo.' },
+        { text: 'Solo los contratos menores ≤ 8 UIT', why: 'Falso: los contratos menores (≤ 8 UIT) ni siquiera forman parte de la segmentación del Art. 125.' },
+        { text: 'Exactamente 25 postores', why: 'Con 25 postores hay competencia altísima (bajo riesgo); la alerta salta cuando hay escasez de postores (≤ 3 bienes / ≤ 2 servicios).' }
+      ],
+      correct: '≤ 3 postores en bienes o ≤ 2 postores en servicios (o desierto previo)',
+      mnemonic: '🧠 Truco «3 Bienes / 2 Servicios»: Poca competencia histórica (≤3 bienes / ≤2 servicios) o proceso desierto en los últimos 2 años = Alto Riesgo (Crítica / Estratégica).'
     }
   ];
 
   let topesQuickGameState = {
-    idx: 0,
+    deckOrder: [],
+    deckPos: 0,
+    currentOptions: null,
     streak: 0,
     bestStreak: 0,
     selected: null
   };
+
+  function getQuickGameCurrentData() {
+    if (!topesQuickGameState.deckOrder || topesQuickGameState.deckOrder.length !== TOPES_QUICK_GAME_ITEMS.length) {
+      topesQuickGameState.deckOrder = shuffleArray(TOPES_QUICK_GAME_ITEMS.map((_, i) => i));
+      topesQuickGameState.deckPos = 0;
+      topesQuickGameState.currentOptions = null;
+      topesQuickGameState.selected = null;
+    }
+    const realIdx = topesQuickGameState.deckOrder[topesQuickGameState.deckPos];
+    const item = TOPES_QUICK_GAME_ITEMS[realIdx];
+    if (!topesQuickGameState.currentOptions) {
+      topesQuickGameState.currentOptions = shuffleArray(item.options);
+    }
+    return { item, options: topesQuickGameState.currentOptions, pos: topesQuickGameState.deckPos, total: TOPES_QUICK_GAME_ITEMS.length };
+  }
 
   const TOPES_TRAP_ITEMS = [
     {
@@ -2292,22 +3193,22 @@
       why: '🚨 ¡ES UNA TRAMPA CLÁSICA! La "Adjudicación Simplificada" pertenecía a la derogada Ley 30225. En la nueva Ley N° 32069 se denomina Licitación Pública Abreviada (para bienes/obras) o Concurso Público Abreviado (para servicios/consultorías).'
     },
     {
-      topic: 'Competencia de Apelación',
-      statement: '«Si un procedimiento de selección tiene una cuantía de 48 UIT (S/ 256,800), el recurso de apelación lo resuelve el Titular de la Entidad.»',
+      topic: 'Competencia de Apelación (Art. 74)',
+      statement: '«Si un procedimiento de selección tiene una cuantía de 48 UIT (S/ 256,800), el recurso de apelación lo resuelve la propia Entidad Contratante (AGA).»',
       isTrue: true,
-      why: '✅ ¡VERDADERO! El tope de competencia es 50 UIT (S/ 267,500). Como 48 UIT no supera las 50 UIT, resuelve la Entidad. Solo cuando es mayor a 50 UIT (> 50 UIT) pasa al Tribunal (TCP).'
+      why: '✅ ¡VERDADERO! El tope de competencia del Art. 74 es 50 UIT (S/ 267,500). Como 48 UIT no supera las 50 UIT, resuelve la Entidad. Solo cuando es mayor a 50 UIT (> 50 UIT) pasa al Tribunal (TCP).'
     },
     {
       topic: 'Plazo para Regularizar Emergencia',
-      statement: '«En una contratación directa por Situación de Emergencia, el plazo máximo para regularizar la documentación es de 10 días hábiles desde la entrega.»',
+      statement: '«En una contratación no competitiva por Situación de Emergencia, el plazo máximo ordinario para regularizar la documentación es de 10 días hábiles desde la entrega.»',
       isTrue: false,
-      why: '🚨 ¡ES UNA TRAMPA! El plazo de 10 días era de la norma anterior. Con el Reglamento D.S. N° 009-2025-EF (Ley 32069), el plazo máximo para regularizar una emergencia se amplió hasta 20 días hábiles.'
+      why: '🚨 ¡ES UNA TRAMPA! El plazo de 10 días era de la norma anterior. Con el Reglamento D.S. N° 009-2025-EF (Ley 32069), el plazo máximo para regularizar una emergencia se amplió hasta 20 días hábiles (y 40 días hábiles en masivas).'
     },
     {
       topic: 'Ampliación de Plazo Contractual',
       statement: '«Si el contratista solicita una ampliación de plazo en bienes o servicios y la Entidad no notifica su decisión en 10 días hábiles, la solicitud queda aprobada automáticamente (silencio positivo).»',
       isTrue: true,
-      why: '✅ ¡VERDADERO! La Entidad tiene 10 días hábiles para resolver y notificar a través de la PLADICOP; si no lo hace dentro de ese plazo, opera la aprobación automática bajo responsabilidad del Titular.'
+      why: '✅ ¡VERDADERO! La Entidad tiene 10 días hábiles para resolver y notificar a través de la PLADICOP; si no lo hace dentro de ese plazo, opera la aprobación automática.'
     },
     {
       topic: 'JPRD Obligatoria en Obras',
@@ -2316,35 +3217,73 @@
       why: '✅ ¡VERDADERO! Recuerda el truco: 8 meses x 30 días = 240 días calendario. Si el plazo de la obra es ≥ 240 días calendario, la JPRD es obligatoria.'
     },
     {
-      topic: 'Tope de Adicionales en Obras',
-      statement: '«El Titular de la Entidad puede aprobar por sí solo adicionales de obra de hasta el 25% del monto original sin pedir autorización a la Contraloría.»',
+      topic: 'Tope de Adicionales en Obras (Art. 64 Ley 32069)',
+      statement: '«Bajo el artículo 64 de la Ley N° 32069, si una obra (solo construcción) requiere un adicional acumulado del 22%, es obligatorio pedir autorización previa a la Contraloría General de la República (CGR).»',
       isTrue: false,
-      why: '🚨 ¡ES UNA TRAMPA! El 25% es solo para bienes, servicios y consultorías. En EJECUCIÓN DE OBRAS, el Titular aprueba solo hasta el 15%; si pasa del 15% hasta el 30%, requiere autorización previa de la Contraloría (CGR).'
+      why: '🚨 ¡ES UNA TRAMPA DE LA LEY ANTIGUA! En la Ley 30225 desde 15% iba a Contraloría, pero en el Art. 64 de la NUEVA Ley N° 32069 hasta el 15% aprueba la AGA, y del >15% hasta el 30% aprueba el Titular SIN ir a la CGR. La CGR solo interviene cuando el adicional SUPERA EL 30% hasta el 50%.'
     },
     {
       topic: 'Garantía en Contrato Menor',
       statement: '«En un Contrato Menor de S/ 38,000 (≤ 8 UIT), el proveedor está obligado a presentar carta fianza por el 10% de garantía de fiel cumplimiento.»',
       isTrue: false,
-      why: '🚨 ¡ES UNA TRAMPA! Los Contratos Menores (≤ 8 UIT = S/ 42,800) están EXONERADOS de presentar garantía de fiel cumplimiento.'
+      why: '🚨 ¡ES UNA TRAMPA! Los Contratos Menores (≤ 8 UIT = S/ 42,800) están EXONERADOS de presentar garantía de fiel cumplimiento (aunque SÍ exigen RNP y aplicación del Art. 30).'
     },
     {
       topic: 'Plazo de Apelación en LP Abreviada',
       statement: '«El plazo para apelar el otorgamiento de la buena pro en una Licitación Pública Abreviada es de 5 días hábiles.»',
       isTrue: true,
       why: '✅ ¡VERDADERO! En modalidades abreviadas (LP Abreviada, CP Abreviado), Subasta Inversa Electrónica y Comparación de Precios el plazo es 5 días hábiles (y 8 días hábiles en LP/CP Ordinarias).'
+    },
+    {
+      topic: 'Subsanación de Ofertas (Art. 78.4 D.S. 009-2025-EF)',
+      statement: '«En la Ley N° 32069, el plazo para subsanar omisiones formales en la PLADICOP es de 2 días hábiles, prorrogables por 2 días hábiles adicionales a solicitud del postor.»',
+      isTrue: true,
+      why: '✅ ¡VERDADERO! El Art. 78.4 del D.S. N° 009-2025-EF fijó el plazo en 2 días hábiles + 2 días hábiles de prórroga a pedido del postor (con silencio positivo en 2 días hábiles).'
+    },
+    {
+      topic: 'Compatibilización vs. Estandarización',
+      statement: '«Para hacer referencia a una marca específica por existir equipos preexistentes bajo el D.S. N° 009-2025-EF se aprueba un Proceso de Estandarización.»',
+      isTrue: false,
+      why: '🚨 ¡ES UNA TRAMPA DE NOMBRE DEROGADO! En la Ley N° 32069 y la Directiva N° 0001-2025-EF/54.01 ya no se llama "estandarización", sino COMPATIBILIZACIÓN DEL REQUERIMIENTO (aprobada por la AGA).'
+    },
+    {
+      topic: 'Retención 10% para MYPE (Art. 114)',
+      statement: '«Si una empresa acreditada como MYPE gana una obra por S/ 12,000,000, puede solicitar la retención de pago del 10% como garantía de fiel cumplimiento sin importar el monto.»',
+      isTrue: true,
+      why: '✅ ¡VERDADERO! Según el Art. 114 del D.S. N° 009-2025-EF, para los No MYPE el tope en obras es S/ 5,000,000, pero para las MYPE acreditadas procede con independencia del monto.'
+    },
+    {
+      topic: 'Declaratoria de Desierto (Art. 84)',
+      statement: '«Cuando un procedimiento se declara desierto, siempre es obligatorio aprobar un nuevo Expediente de Contratación antes de la segunda convocatoria aunque no cambie ningún documento.»',
+      isTrue: false,
+      why: '🚨 ¡ES UNA TRAMPA! Conforme al Art. 84 del D.S. N° 009-2025-EF, SOLO se vuelve a aprobar el expediente cuando el informe de causas del desierto determine modificar algún documento que motivó su aprobación.'
     }
   ];
 
   let topesTrapState = {
-    idx: 0,
+    deckOrder: [],
+    deckPos: 0,
     streak: 0,
     selected: null // true | false
   };
 
+  function getTrapCurrentItem() {
+    if (!topesTrapState.deckOrder || topesTrapState.deckOrder.length !== TOPES_TRAP_ITEMS.length) {
+      topesTrapState.deckOrder = shuffleArray(TOPES_TRAP_ITEMS.map((_, i) => i));
+      topesTrapState.deckPos = 0;
+      topesTrapState.selected = null;
+    }
+    return {
+      item: TOPES_TRAP_ITEMS[topesTrapState.deckOrder[topesTrapState.deckPos]],
+      pos: topesTrapState.deckPos,
+      total: TOPES_TRAP_ITEMS.length
+    };
+  }
+
   window.answerTopesTrap = function (choiceBool) {
     if (topesTrapState.selected !== null) return;
     topesTrapState.selected = choiceBool;
-    const item = TOPES_TRAP_ITEMS[topesTrapState.idx];
+    const { item } = getTrapCurrentItem();
     if (choiceBool === item.isTrue) {
       topesTrapState.streak++;
     } else {
@@ -2354,7 +3293,13 @@
   };
 
   window.nextTopesTrap = function () {
-    topesTrapState.idx = (topesTrapState.idx + 1) % TOPES_TRAP_ITEMS.length;
+    const nextPos = topesTrapState.deckPos + 1;
+    if (nextPos >= TOPES_TRAP_ITEMS.length) {
+      topesTrapState.deckOrder = shuffleArray(TOPES_TRAP_ITEMS.map((_, i) => i));
+      topesTrapState.deckPos = 0;
+    } else {
+      topesTrapState.deckPos = nextPos;
+    }
     topesTrapState.selected = null;
     renderTopesSimulator();
   };
@@ -2368,14 +3313,14 @@
         {
           step: 'PASO 1 · Hecho Generador',
           question: '¿Finalizó el hecho generador del atraso o paralización ajeno a la voluntad del contratista?',
-          yes: 'El contratista presenta su solicitud sustentada ante la Entidad.',
+          yes: 'El contratista presenta su solicitud sustentada dentro del plazo contractual vigente.',
           no: 'Si el evento aún no termina, puede solicitar ampliación parcial si es indispensable.'
         },
         {
           step: 'PASO 2 · Plazo de la Entidad para Resolver y Notificar',
           question: '¿En cuántos días hábiles debe resolver la Entidad y notificar su decisión a través de la PLADICOP (bienes y servicios)?',
           yes: '✅ En un máximo de 10 DÍAS HÁBILES contados desde el día siguiente de recibida la solicitud.',
-          no: '🚨 ¡CUIDADO CON EL SILENCIO POSITIVO! Si la Entidad NO notifica en esos 10 días hábiles, se tiene por APROBADA automáticamente bajo responsabilidad del Titular.'
+          no: '🚨 ¡CUIDADO CON EL SILENCIO POSITIVO! Si la Entidad NO notifica en esos 10 días hábiles, se tiene por APROBADA automáticamente.'
         },
         {
           step: 'PASO 3 · Efecto sobre Garantías y Gastos Generales',
@@ -2387,51 +3332,51 @@
     },
     {
       id: 'ADICIONALES',
-      title: '🏗️ Árbol 2: Prestaciones Adicionales (Bienes/Servicios vs. Obras)',
+      title: '🏗️ Árbol 2: Prestaciones Adicionales (Art. 64 Ley N° 32069)',
       subtitle: 'Ruta exacta según el objeto contractual y el porcentaje acumulado',
       steps: [
         {
           step: 'PASO 1 · Identifica el Objeto del Contrato',
           question: '¿El contrato es de Bienes, Servicios o Consultoría de Obra?',
-          yes: '✅ Tope máximo de adicionales o reducciones = HASTA EL 25% del monto del contrato original (siempre que sea indispensable para la finalidad del contrato).',
-          no: 'Si es EJECUCIÓN DE OBRA, pasa al Paso 2 (Escalera 15% → 30% → 50%).'
+          yes: '✅ Tope máximo de adicionales o reducciones = HASTA EL 25% del monto del contrato original (siempre ajustando la garantía proporcionalmente).',
+          no: 'Si es EJECUCIÓN DE OBRA (solo construcción, Art. 64), pasa al Paso 2 (Escalera 15% → 30% → 50%).'
         },
         {
-          step: 'PASO 2 · Escalera en Ejecución de Obras (15% y 30%)',
-          question: 'En Ejecución de Obra, ¿el adicional acumulado supera el 15% del monto original?',
-          yes: '🔶 Si es > 15% y hasta el 30%: Requiere aprobación del Titular de la Entidad + AUTORIZACIÓN PREVIA de la Contraloría General de la República (CGR) antes de la ejecución y pago.',
-          no: '🟢 Si es ≤ 15%: Lo aprueba directamente el Titular de la Entidad (o funcionario delegado según ley) sin ir a la Contraloría.'
+          step: 'PASO 2 · Escalera Art. 64 Ley 32069 en Obras (15% y 30%)',
+          question: 'En Ejecución de Obra, ¿el adicional acumulado supera el 15% o supera el 30% del monto original?',
+          yes: '🔶 De >15% hasta 30%: aprueba el Titular de la Entidad SIN ir a CGR. | 🔴 De >30% hasta 50%: exige aprobación del Titular + AUTORIZACIÓN PREVIA de la Contraloría (CGR).',
+          no: '🟢 Si es ≤ 15%: Lo aprueba directamente la Autoridad de la Gestión Administrativa (AGA) sin ir al Titular ni a la Contraloría.'
         },
         {
           step: 'PASO 3 · Límite Absoluto del 50% en Obras',
           question: '¿Qué ocurre si los adicionales acumulados en una obra superan el 50% del monto original?',
-          yes: '🛑 SE RESUELVE EL CONTRATO de pleno derecho. Ninguna obra puede superar el 50% en prestaciones adicionales.',
-          no: 'Si está entre >30% y 50%, es excepcionalísimo con autorización previa de la CGR.'
+          yes: '🛑 LÍMITE PROHIBIDO (> 50%): Ninguna modificación en obras puede superar el 50% del valor original (se resuelve el contrato).',
+          no: 'Todo adicional en ejecución exige ajustar proporcionalmente la garantía del 10%.'
         }
       ]
     },
     {
       id: 'APELACION',
-      title: '⚖️ Árbol 3: Recurso de Apelación en la Selección',
-      subtitle: 'Cómo determinar en 5 segundos el plazo para apelar y quién resuelve',
+      title: '⚖️ Árbol 3: Recurso de Apelación (Arts. 73.2 y 74 Ley N° 32069)',
+      subtitle: 'Cómo determinar en 5 segundos el plazo, competencia (50 UIT) y garantía (3% vs. 0.5% MYPE)',
       steps: [
         {
           step: 'PASO 1 · ¿Cuál es el plazo para interponer la apelación?',
           question: '¿El procedimiento es una Modalidad Abreviada (LP/CP Abreviada), Subasta Inversa Electrónica o Comparación de Precios?',
-          yes: '✅ Plazo = 5 DÍAS HÁBILES siguientes de notificado el otorgamiento de la buena pro en SEACE/PLADICOP.',
+          yes: '✅ Plazo = 5 DÍAS HÁBILES siguientes de notificado el otorgamiento de la buena pro en la PLADICOP.',
           no: '🔵 Si es Licitación Pública (LP) o Concurso Público (CP) Ordinario → Plazo = 8 DÍAS HÁBILES.'
         },
         {
-          step: 'PASO 2 · ¿Quién es competente para resolver la apelación? (Frontera 50 UIT)',
+          step: 'PASO 2 · ¿Quién es competente para resolver la apelación? (Frontera 50 UIT - Art. 74)',
           question: '¿La cuantía del procedimiento de selección es menor o igual a 50 UIT (≤ S/ 267,500)?',
-          yes: '🏛️ Resuelve el TITULAR DE LA ENTIDAD convocante.',
-          no: '⚖️ Si supera las 50 UIT (> S/ 267,500), resuelve el TRIBUNAL DE CONTRATACIONES PÚBLICAS (TCP) del OECE.'
+          yes: '🏛️ Resuelve la propia ENTIDAD CONTRATANTE a través de la Autoridad de la Gestión Administrativa (AGA). Nunca el Comité.',
+          no: '⚖️ Si supera las 50 UIT (> S/ 267,500) o es Acuerdo Marco, resuelve el TRIBUNAL DE CONTRATACIONES PÚBLICAS (TCP) del OECE.'
         },
         {
-          step: 'PASO 3 · ¿Qué pasa si falta un requisito de admisibilidad?',
-          question: '¿El postor omitió algún requisito subsanable al presentar su apelación?',
-          yes: '⏱️ La Unidad de Trámite Documentario le otorga 2 DÍAS HÁBILES para subsanar la omisión.',
-          no: 'Si no subsana en esos 2 días hábiles, el recurso se tiene por NO PRESENTADO.'
+          step: 'PASO 3 · Garantía de Apelación (Art. 73.2) y Subsanación de Admisibilidad',
+          question: '¿Qué porcentaje de garantía se exige al apelar y qué pasa si falta un requisito subsanable?',
+          yes: '💰 Postor general: 3% (tope 300 UIT) | Postor MYPE acreditado: 0.5% (tope 25 UIT).',
+          no: '⏱️ Si falta algún requisito de admisibilidad subsanable, se otorgan 2 DÍAS HÁBILES para subsanar.'
         }
       ]
     },
@@ -2443,8 +3388,8 @@
         {
           step: 'PASO 1 · Cálculo y Tope de Penalidades',
           question: '¿El contratista incurrió en retraso injustificado o en otras penalidades previstas en el contrato?',
-          yes: 'Se aplica la penalidad diaria por mora. El TOPE MÁXIMO de penalidad por mora (y de otras penalidades) es el 10% del monto del contrato vigente.',
-          no: 'Si el retraso es justificado y aprobado por la Entidad, no se aplica penalidad por mora.'
+          yes: 'Se aplica la penalidad diaria por mora: (0.10 x Monto) / (F x Plazo). El TOPE MÁXIMO acumulable es el 10% del monto del contrato vigente.',
+          no: 'Si el retraso es justificado y cuenta con ampliación aprobada, no se aplica penalidad por mora.'
         },
         {
           step: 'PASO 2 · ¿Se requiere carta previa de apercibimiento?',
@@ -2494,12 +3439,25 @@
     { prompt: "Regularización de contratación no competitiva por Situación de Emergencia (20 ordinaria / 40 masiva)", num: "20 o 40 días", correct: "HABILES", why: "La regularización en emergencia es de máximo 20 DÍAS HÁBILES (o 40 DÍAS HÁBILES cuando son contrataciones masivas en un mes)." }
   ];
 
-  let daysGameState = { idx: 0, selected: null, streak: 0, best: 0 };
+  let daysGameState = { deckOrder: [], deckPos: 0, selected: null, streak: 0, best: 0 };
+
+  function getDaysCurrentItem() {
+    if (!daysGameState.deckOrder || daysGameState.deckOrder.length !== DAYS_GAME_ITEMS.length) {
+      daysGameState.deckOrder = shuffleArray(DAYS_GAME_ITEMS.map((_, i) => i));
+      daysGameState.deckPos = 0;
+      daysGameState.selected = null;
+    }
+    return {
+      item: DAYS_GAME_ITEMS[daysGameState.deckOrder[daysGameState.deckPos]],
+      pos: daysGameState.deckPos,
+      total: DAYS_GAME_ITEMS.length
+    };
+  }
 
   window.answerDaysGame = function (choice) {
     if (daysGameState.selected) return;
     daysGameState.selected = choice;
-    const item = DAYS_GAME_ITEMS[daysGameState.idx];
+    const { item } = getDaysCurrentItem();
     if (choice === item.correct) {
       daysGameState.streak++;
       if (daysGameState.streak > daysGameState.best) daysGameState.best = daysGameState.streak;
@@ -2510,7 +3468,13 @@
   };
 
   window.nextDaysGame = function () {
-    daysGameState.idx = (daysGameState.idx + 1) % DAYS_GAME_ITEMS.length;
+    const nextPos = daysGameState.deckPos + 1;
+    if (nextPos >= DAYS_GAME_ITEMS.length) {
+      daysGameState.deckOrder = shuffleArray(DAYS_GAME_ITEMS.map((_, i) => i));
+      daysGameState.deckPos = 0;
+    } else {
+      daysGameState.deckPos = nextPos;
+    }
     daysGameState.selected = null;
     renderTopesSimulator();
   };
@@ -2526,12 +3490,38 @@
     { task: "Imponer sanciones de multa o inhabilitación a proveedores en la Fase Sancionadora del PAS", correct: "TCP", why: "El Tribunal de Contrataciones Públicas (TCP) es el órgano colegiado encargado de la Fase Sancionadora del PAS (mientras la Secretaría Técnica lleva la Fase Instructiva)." }
   ];
 
-  let actorsGameState = { idx: 0, selected: null, streak: 0, best: 0 };
+  const ACTORS_BASE_BTNS = [
+    { code: 'AGA', label: '🏛️ AGA (Autoridad Gestión Administrativa)' },
+    { code: 'DEC', label: '🛒 DEC (Oficiales de Compras)' },
+    { code: 'USUARIA', label: '📋 Área Usuaria' },
+    { code: 'ATE', label: '🔬 ATE (Área Técnica Estratégica)' },
+    { code: 'TCP', label: '⚖️ TCP (Tribunal de Contrataciones)' }
+  ];
+
+  let actorsGameState = { deckOrder: [], deckPos: 0, currentBtns: null, selected: null, streak: 0, best: 0 };
+
+  function getActorsCurrentData() {
+    if (!actorsGameState.deckOrder || actorsGameState.deckOrder.length !== ACTORS_GAME_ITEMS.length) {
+      actorsGameState.deckOrder = shuffleArray(ACTORS_GAME_ITEMS.map((_, i) => i));
+      actorsGameState.deckPos = 0;
+      actorsGameState.currentBtns = null;
+      actorsGameState.selected = null;
+    }
+    if (!actorsGameState.currentBtns) {
+      actorsGameState.currentBtns = shuffleArray(ACTORS_BASE_BTNS);
+    }
+    return {
+      item: ACTORS_GAME_ITEMS[actorsGameState.deckOrder[actorsGameState.deckPos]],
+      btns: actorsGameState.currentBtns,
+      pos: actorsGameState.deckPos,
+      total: ACTORS_GAME_ITEMS.length
+    };
+  }
 
   window.answerActorsGame = function (choice) {
     if (actorsGameState.selected) return;
     actorsGameState.selected = choice;
-    const item = ACTORS_GAME_ITEMS[actorsGameState.idx];
+    const { item } = getActorsCurrentData();
     if (choice === item.correct) {
       actorsGameState.streak++;
       if (actorsGameState.streak > actorsGameState.best) actorsGameState.best = actorsGameState.streak;
@@ -2542,7 +3532,14 @@
   };
 
   window.nextActorsGame = function () {
-    actorsGameState.idx = (actorsGameState.idx + 1) % ACTORS_GAME_ITEMS.length;
+    const nextPos = actorsGameState.deckPos + 1;
+    if (nextPos >= ACTORS_GAME_ITEMS.length) {
+      actorsGameState.deckOrder = shuffleArray(ACTORS_GAME_ITEMS.map((_, i) => i));
+      actorsGameState.deckPos = 0;
+    } else {
+      actorsGameState.deckPos = nextPos;
+    }
+    actorsGameState.currentBtns = shuffleArray(ACTORS_BASE_BTNS);
     actorsGameState.selected = null;
     renderTopesSimulator();
   };
@@ -2561,11 +3558,14 @@
     renderTopesSimulator();
   };
 
-  window.answerTopesQuickGame = function (optText) {
+  window.answerTopesQuickGame = function (optIdx) {
     if (topesQuickGameState.selected) return;
-    topesQuickGameState.selected = optText;
-    const item = TOPES_QUICK_GAME_ITEMS[topesQuickGameState.idx];
-    if (optText === item.correct) {
+    const { item, options } = getQuickGameCurrentData();
+    const rawOpt = typeof optIdx === 'number' ? options[optIdx] : optIdx;
+    const chosenText = typeof rawOpt === 'string' ? rawOpt : (rawOpt && rawOpt.text);
+    if (typeof chosenText === 'undefined') return;
+    topesQuickGameState.selected = chosenText;
+    if (chosenText === item.correct) {
       topesQuickGameState.streak++;
       if (topesQuickGameState.streak > topesQuickGameState.bestStreak) {
         topesQuickGameState.bestStreak = topesQuickGameState.streak;
@@ -2577,7 +3577,14 @@
   };
 
   window.nextTopesQuickGame = function () {
-    topesQuickGameState.idx = (topesQuickGameState.idx + 1) % TOPES_QUICK_GAME_ITEMS.length;
+    const nextPos = topesQuickGameState.deckPos + 1;
+    if (nextPos >= TOPES_QUICK_GAME_ITEMS.length) {
+      topesQuickGameState.deckOrder = shuffleArray(TOPES_QUICK_GAME_ITEMS.map((_, i) => i));
+      topesQuickGameState.deckPos = 0;
+    } else {
+      topesQuickGameState.deckPos = nextPos;
+    }
+    topesQuickGameState.currentOptions = null;
     topesQuickGameState.selected = null;
     renderTopesSimulator();
   };
@@ -2633,7 +3640,7 @@
     }
 
     const organoApela = m <= TOPE_50_UIT
-      ? '🏛️ Titular de la Entidad (porque es ≤ 50 UIT = S/ 267,500)'
+      ? '🏛️ Entidad Contratante / AGA (porque es ≤ 50 UIT = S/ 267,500)'
       : '⚖️ Tribunal de Contrataciones Públicas - TCP del OECE (porque supera 50 UIT = S/ 267,500)';
 
     const garantiaMonto = Math.round(m * 0.10);
@@ -2736,7 +3743,7 @@
               </div>
               <div style="font-size:0.8rem; color:var(--text-secondary);">
                 ${obj === 'OBRAS'
-                  ? 'Adicionales en Obras: ≤15% Titular | >15% a 30% Contraloría (CGR) | >50% se resuelve contrato.'
+                  ? 'Adicionales Obras (Art. 64 Ley 32069): ≤15% AGA | >15% a 30% Titular (sin CGR) | >30% a 50% Titular + CGR | >50% prohibido.'
                   : 'Adicionales/Reducciones en Bienes, Servicios y Consultoría: Hasta 25% (S/ ' + Math.round(m * 0.25).toLocaleString('es-PE') + ').'}
               </div>
             </div>
@@ -2744,16 +3751,25 @@
         </div>
       `;
     } else if (topesActiveTab === 'GAME') {
-      const gItem = TOPES_QUICK_GAME_ITEMS[topesQuickGameState.idx];
+      const qgData = getQuickGameCurrentData();
+      const gItem = qgData.item;
+      const qgOptions = qgData.options;
       const sel = topesQuickGameState.selected;
       const isRight = sel === gItem.correct;
+      const qgLetters = ['A', 'B', 'C', 'D'];
+      const getQgText = o => (typeof o === 'string' ? o : (o && o.text) || '');
+      const getQgWhy = o => (typeof o === 'string' ? '' : (o && o.why) || '');
+      const selObj = sel ? qgOptions.find(o => getQgText(o) === sel) : null;
+      const winObj = qgOptions.find(o => getQgText(o) === gItem.correct) || null;
+      const selWhy = selObj ? getQgWhy(selObj) : '';
+      const winWhy = winObj ? getQgWhy(winObj) : '';
 
       tabBodyHtml = `
         <div class="question-box" style="border-top:5px solid #10b981;">
           <div class="question-meta-bar">
             <div>
               <span class="pill-tag" style="background:rgba(16,185,129,0.2); color:#34d399;">
-                🎮 RETO RELÁMPAGO DE MEMORIA · TARJETA ${topesQuickGameState.idx + 1} DE ${TOPES_QUICK_GAME_ITEMS.length}
+                🎮 RETO RELÁMPAGO DE MEMORIA (ORDEN ALEATORIO) · TARJETA ${qgData.pos + 1} DE ${qgData.total}
               </span>
               <span class="pill-tag" style="background:rgba(56,189,248,0.16); color:#38bdf8; margin-left:6px;">
                 ${escapeHtml(gItem.badge)}
@@ -2769,32 +3785,42 @@
             ${escapeHtml(gItem.prompt)}
           </div>
 
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(250px, 1fr)); gap:12px;">
-            ${gItem.options.map(opt => {
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+            ${qgOptions.map((optItem, optIdx) => {
+              const opt = getQgText(optItem);
+              const optWhy = getQgWhy(optItem);
               let cls = 'option-btn';
               let subFeedback = '';
+              const badgeL = qgLetters[optIdx] || String(optIdx + 1);
               if (sel) {
                 if (opt === gItem.correct) {
                   cls += ' correct';
                   subFeedback = `
                     <div class="option-inline-feedback feedback-correct" style="margin-top:8px;">
-                      <strong>${sel === opt ? '🎉 ¡ACERTASTE AL INSTANTE!' : '✅ ESTA ES LA RESPUESTA CORRECTA (Tenla en cuenta para la próxima vez)'}:</strong><br/>
-                      ${escapeHtml(gItem.mnemonic)}
+                      <strong>${sel === opt ? '🎉 ¡ACERTASTE AL INSTANTE! · ¿Por qué SÍ es esta?' : '✅ ESTA ES LA CORRECTA · ¿Por qué SÍ aplica?'}</strong><br/>
+                      ${escapeHtml(optWhy || gItem.mnemonic)}
                     </div>
                   `;
                 } else if (opt === sel && !isRight) {
                   cls += ' wrong';
                   subFeedback = `
                     <div class="option-inline-feedback feedback-user-wrong" style="margin-top:8px;">
-                      <strong>❌ TE EQUIVOCASTE AQUÍ (TU ELECCIÓN):</strong><br/>
-                      Esta opción NO aplica según los topes de la Ley N° 32069 y D.S. N° 009-2025-EF. Revisa la opción marcada en verde (✅) para no volver a fallar.
+                      <strong>❌ TE EQUIVOCASTE AQUÍ · ¿Por qué NO es esta?</strong><br/>
+                      ${escapeHtml(optWhy || 'No coincide con la regla de la Ley N° 32069 y D.S. N° 009-2025-EF para este caso.')}
+                    </div>
+                  `;
+                } else {
+                  subFeedback = `
+                    <div class="option-inline-feedback feedback-other-wrong" style="margin-top:8px;">
+                      <strong>🚫 ¿Por qué NO es esta?:</strong> ${escapeHtml(optWhy || 'Se descarta frente a la respuesta correcta.')}
                     </div>
                   `;
                 }
               }
               return `
-                <button class="${cls}" style="flex-direction:column; align-items:stretch;" onclick="answerTopesQuickGame('${escapeHtml(opt).replace(/'/g, "\\'")}')">
+                <button class="${cls}" style="flex-direction:column; align-items:stretch;" onclick="answerTopesQuickGame(${optIdx})">
                   <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;">
+                    <span class="option-letter">${badgeL}</span>
                     <span style="flex:1; font-weight:600;">${escapeHtml(opt)}</span>
                     ${sel && opt === gItem.correct ? '<span>✅</span>' : ''}
                     ${sel && opt === sel && !isRight ? '<span>❌</span>' : ''}
@@ -2807,13 +3833,23 @@
 
           ${sel ? `
             <div class="explanation-box" style="margin-top:18px; border-left:5px solid ${isRight ? '#10b981' : '#ef4444'};">
-              <div style="font-weight:800; font-size:1.02rem; margin-bottom:6px; color:${isRight ? '#34d399' : '#f87171'};">
+              <div style="font-weight:800; font-size:1.02rem; margin-bottom:8px; color:${isRight ? '#34d399' : '#f87171'};">
                 ${isRight
                   ? `🎉 ¡CORRECTO! Elegiste «${escapeHtml(gItem.correct)}».`
-                  : `❌ CORRECCIÓN INMEDIATA: Elegiste «${escapeHtml(sel)}», pero la RESPUESTA CORRECTA ES «${escapeHtml(gItem.correct)}».`}
+                  : `❌ CORRECCIÓN INMEDIATA: Elegiste «${escapeHtml(sel)}», pero la correcta es «${escapeHtml(gItem.correct)}».`}
               </div>
-              <div style="font-size:0.95rem; color:var(--text-main); margin-bottom:8px;">
-                <strong>📌 Tenlo en cuenta para la próxima vez:</strong> ${escapeHtml(gItem.mnemonic)}
+              ${!isRight && selWhy ? `
+                <div style="font-size:0.93rem; color:var(--text-main); margin-bottom:6px;">
+                  <strong>🔴 ¿Por qué NO era «${escapeHtml(sel)}»?:</strong> ${escapeHtml(selWhy)}
+                </div>
+              ` : ''}
+              ${winWhy ? `
+                <div style="font-size:0.93rem; color:var(--text-main); margin-bottom:6px;">
+                  <strong>🟢 ¿Por qué SÍ es «${escapeHtml(gItem.correct)}»?:</strong> ${escapeHtml(winWhy)}
+                </div>
+              ` : ''}
+              <div style="font-size:0.93rem; color:var(--text-main); margin-bottom:8px;">
+                <strong>📌 Truco para memorizar:</strong> ${escapeHtml(gItem.mnemonic)}
               </div>
               <div style="margin-top:12px; display:flex; justify-content:flex-end;">
                 <button class="btn btn-primary" onclick="nextTopesQuickGame()">Siguiente Tarjeta Relámpago →</button>
@@ -2825,7 +3861,7 @@
     } else if (topesActiveTab === 'LADDERS') {
       tabBodyHtml = `
         <div class="question-box" style="border-top:5px solid #f59e0b;">
-          <h3 style="font-size:1.15rem; margin-bottom:6px;">🗺️ El Método de las 4 Escaleras Visuales (De menor a mayor)</h3>
+          <h3 style="font-size:1.15rem; margin-bottom:6px;">🗺️ El Método de las 4 Escaleras Visuales (Ley N° 32069 · De menor a mayor)</h3>
           <p style="font-size:0.88rem; color:var(--text-secondary); margin-bottom:18px;">
             En lugar de memorizar datos sueltos, memoriza estas <strong>4 escaleras ordenadas de menor a mayor</strong>. El 95% de preguntas de números del examen OECE sale de aquí:
           </p>
@@ -2836,11 +3872,11 @@
               <h4 style="color:#38bdf8; margin-bottom:10px;">💰 1. Escalera de Montos y UIT (1 UIT = S/ 5,350)</h4>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(16,185,129,0.2); color:#34d399;">≤ 8 UIT</span>
-                <div><strong>Contrato Menor (≤ S/ 42,800):</strong> Compra directa por la DEC, sin garantía de fiel cumplimiento.</div>
+                <div><strong>Contrato Menor (≤ S/ 42,800):</strong> Directo por DEC; SÍ exige RNP, PLADICOP e impedimentos Art. 30 (sin garantía).</div>
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(245,158,11,0.2); color:#fbbf24;">≤ 50 UIT</span>
-                <div><strong>Apelación ante Entidad (≤ S/ 267,500):</strong> Resuelve el Titular de la Entidad. Si pasa de 50 UIT -> resuelve el TCP.</div>
+                <div><strong>Apelación ante Entidad (Art. 74 · ≤ S/ 267,500):</strong> Resuelve la Entidad (AGA). Si pasa de 50 UIT -> resuelve el TCP.</div>
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(56,189,248,0.2); color:#38bdf8;">S/ 485,000</span>
@@ -2848,57 +3884,57 @@
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(139,92,246,0.2); color:#a78bfa;">S/ 5,000,000</span>
-                <div><strong>Frontera en Obras:</strong> Hasta S/ 5 millones es LP Abreviada de Obra; mayor es LP Ordinaria.</div>
+                <div><strong>Frontera en Obras / Retención No-MYPE:</strong> Hasta S/ 5M es LP Abreviada de Obra (y retención 10% en Obras No-MYPE; B/S ≤ S/ 480k; MYPE sin tope).</div>
               </div>
             </div>
 
             <!-- Escalera 2: Porcentajes -->
             <div style="background:var(--bg-elevated); padding:16px; border-radius:12px; border:1px solid var(--border-color);">
-              <h4 style="color:#34d399; margin-bottom:10px;">📊 2. Escalera de Porcentajes (10% → 15% → 25% → 30% → 50%)</h4>
+              <h4 style="color:#34d399; margin-bottom:10px;">📊 2. Escalera de Porcentajes (0.5%/3% → 10% → 15% → 25% → 30% → 50%)</h4>
+              <div class="ladder-step">
+                <span class="ladder-badge" style="background:rgba(56,189,248,0.2); color:#38bdf8;">0.5% / 3%</span>
+                <div><strong>Garantía de Apelación (Art. 73.2):</strong> 0.5% para MYPE (tope 25 UIT) | 3% régimen general (tope 300 UIT).</div>
+              </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(16,185,129,0.2); color:#34d399;">10%</span>
                 <div><strong>El 10% Doble:</strong> Garantía de Fiel Cumplimiento (10%) y Tope máximo de Penalidades por mora u otras (10%).</div>
               </div>
               <div class="ladder-step">
-                <span class="ladder-badge" style="background:rgba(56,189,248,0.2); color:#38bdf8;">15%</span>
-                <div><strong>Adicional de Obra por Titular:</strong> Hasta 15% del monto original de obra lo aprueba directo el Titular.</div>
+                <span class="ladder-badge" style="background:rgba(245,158,11,0.2); color:#fbbf24;">15% / 30%</span>
+                <div><strong>Adicional Obra (Art. 64 Ley 32069):</strong> ≤15% aprueba AGA | >15% a 30% aprueba el Titular <strong>SIN</strong> ir a CGR (25% es tope en Bienes/Servicios).</div>
               </div>
               <div class="ladder-step">
-                <span class="ladder-badge" style="background:rgba(245,158,11,0.2); color:#fbbf24;">25%</span>
-                <div><strong>Adicionales/Reducciones Bienes y Servicios:</strong> Tope máximo en bienes, servicios y consultorías de obra.</div>
-              </div>
-              <div class="ladder-step">
-                <span class="ladder-badge" style="background:rgba(249,115,22,0.2); color:#fb923c;">>15% a 30%</span>
-                <div><strong>Adicional de Obra con Contraloría (CGR):</strong> Requiere autorización previa de la CGR antes del pago.</div>
+                <span class="ladder-badge" style="background:rgba(249,115,22,0.2); color:#fb923c;">>30% a 50%</span>
+                <div><strong>Adicional de Obra con Contraloría (CGR):</strong> Requiere Titular + autorización previa obligatoria de la CGR.</div>
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(239,68,68,0.2); color:#f87171;">> 50%</span>
-                <div><strong>Tope Absoluto en Obras:</strong> Si los adicionales de obra superan el 50%, se resuelve el contrato.</div>
+                <div><strong>Tope Absoluto en Obras:</strong> Prohibido superar el 50% del contrato original.</div>
               </div>
             </div>
 
             <!-- Escalera 3: Plazos en Días Hábiles -->
             <div style="background:var(--bg-elevated); padding:16px; border-radius:12px; border:1px solid var(--border-color);">
-              <h4 style="color:#fbbf24; margin-bottom:10px;">⏱️ 3. Escalera de Plazos en Días Hábiles (2d → 5d → 8d → 10d → 20d)</h4>
+              <h4 style="color:#fbbf24; margin-bottom:10px;">⏱️ 3. Escalera de Plazos en Días Hábiles (2d → 5d → 8d → 15d → 20d/40d)</h4>
               <div class="ladder-step">
-                <span class="ladder-badge" style="background:rgba(16,185,129,0.2); color:#34d399;">2 días háb.</span>
-                <div>Subsanar requisitos para presentar apelación (2d) y registrar la apelación en el SEACE.</div>
+                <span class="ladder-badge" style="background:rgba(16,185,129,0.2); color:#34d399;">2 + 2 días háb.</span>
+                <div>Subsanar ofertas en PLADICOP (<strong>Art. 78.4</strong>: 2d hábiles + 2d hábiles de prórroga a pedido) y subsanar apelación (2d).</div>
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(56,189,248,0.2); color:#38bdf8;">5 días háb.</span>
-                <div>Plazo para apelar <strong>LP/CP Abreviada, SIE y Comparación de Precios</strong>.</div>
+                <div>Apelar <strong>Modalidades Abreviadas / SIE / Comparación de Precios</strong> y consultas en PLADICOP (5d consultas / 3d absolución).</div>
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(245,158,11,0.2); color:#fbbf24;">8 días háb.</span>
                 <div>Plazo para apelar <strong>Licitación Pública (LP) y Concurso Público (CP) Ordinarios</strong>.</div>
               </div>
               <div class="ladder-step">
-                <span class="ladder-badge" style="background:rgba(139,92,246,0.2); color:#a78bfa;">10 días háb.</span>
-                <div>Resolver ampliación de plazo / modificación contractual (con <strong>silencio positivo</strong> si la Entidad calla).</div>
+                <span class="ladder-badge" style="background:rgba(139,92,246,0.2); color:#a78bfa;">10 / 15 días háb.</span>
+                <div>Descargos PAS (10d háb.) · Resolver ampliación (10d háb.) · Pagar valorización de obra tras conformidad (<strong>15 días hábiles</strong>).</div>
               </div>
               <div class="ladder-step">
-                <span class="ladder-badge" style="background:rgba(239,68,68,0.2); color:#f87171;">20 días háb.</span>
-                <div>Plazo máximo para <strong>regularizar contrataciones por Situación de Emergencia</strong>.</div>
+                <span class="ladder-badge" style="background:rgba(239,68,68,0.2); color:#f87171;">20 / 40 días háb.</span>
+                <div>Regularizar Emergencias (20d hábiles ordinaria / 40d hábiles masiva) · Silencio en culminación de obra (30d hábiles).</div>
               </div>
             </div>
 
@@ -2906,38 +3942,42 @@
             <div style="background:var(--bg-elevated); padding:16px; border-radius:12px; border:1px solid var(--border-color);">
               <h4 style="color:#a78bfa; margin-bottom:10px;">🏛️ 4. Escalera de Ejecución, JPRD y Examen OECE</h4>
               <div class="ladder-step">
+                <span class="ladder-badge" style="background:rgba(56,189,248,0.2); color:#38bdf8;">7d háb / 7d-10d cal</span>
+                <div>JPRD: Recomendación = <strong>7d hábiles</strong> | Decisión = firme en <strong>7d calendario</strong> e implementar en <strong>10d calendario</strong>.</div>
+              </div>
+              <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(56,189,248,0.2); color:#38bdf8;">≥ 240 días cal.</span>
-                <div>Obras con plazo igual o mayor a <strong>240 días calendario (~8 meses)</strong> llevan <strong>JPRD obligatoria</strong>.</div>
+                <div>Contratos de obra con plazo igual o mayor a <strong>240 días calendario</strong> llevan <strong>JPRD obligatoria</strong> (Contrato Tripartito).</div>
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(16,185,129,0.2); color:#34d399;">30 / 43 / 58</span>
-                <div>Puntajes mínimos examen OECE (72 preg.): <strong>Básico = 30 | Intermedio = 43 | Avanzado = 58</strong>.</div>
+                <div>Puntajes mínimos examen OECE (72 preg.): <strong>Básico = 30 | Intermedio = 43 | Avanzado = 58</strong> (Vigencia: 2 años).</div>
               </div>
               <div class="ladder-step">
-                <span class="ladder-badge" style="background:rgba(245,158,11,0.2); color:#fbbf24;">1 a 2 años</span>
-                <div>Experiencia mínima para certificarse: <strong>Intermedio = 1 año | Avanzado = 2 años</strong> (Vigencia: 2 años).</div>
-              </div>
-              <div class="ladder-step">
-                <span class="ladder-badge" style="background:rgba(239,68,68,0.2); color:#f87171;">3m a 5 años</span>
-                <div>Rango de sanción de <strong>inhabilitación temporal</strong> impuesta por el Tribunal (TCP).</div>
+                <span class="ladder-badge" style="background:rgba(239,68,68,0.2); color:#f87171;">≤3 Bienes / ≤2 Serv.</span>
+                <div>Segmentación Alto Riesgo (Art. 125): Desierto en últimos 2 años o promedio <strong>≤3 postores en bienes / ≤2 en servicios</strong>.</div>
               </div>
             </div>
           </div>
         </div>
       `;
     } else if (topesActiveTab === 'LAB') {
+      const labLetters = ['A', 'B', 'C', 'D'];
       tabBodyHtml = `
         <div class="question-box" style="border-top:5px solid #8b5cf6;">
           <div class="question-meta-bar">
             <div>
               <span class="pill-tag" style="background:rgba(139,92,246,0.2); color:#a78bfa;">
-                🧪 LABORATORIO DINÁMICO DE CASOS PRÁCTICOS · ${escapeHtml(currentDynamicCase.badge)}
+                🧪 LABORATORIO DINÁMICO (OPCIONES MEZCLADAS ALEATORIAMENTE) · ${escapeHtml(currentDynamicCase.badge)}
               </span>
             </div>
-            <div style="display:flex; align-items:center; gap:12px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
               <span style="font-size:0.84rem; color:var(--text-secondary)">
                 Sub-preguntas resueltas: <strong>${labStats.correct}/${labStats.solved}</strong> (${labPct}% acierto)
               </span>
+              <button class="btn btn-outline btn-sm" onclick="reshuffleCurrentDynamicCase()" title="Volver a intentar este mismo caso mezclando las opciones">
+                🔀 Re-mezclar Opciones
+              </button>
               <button class="btn btn-primary btn-sm" onclick="generateDynamicCase()">
                 🎲 Generar Nuevo Caso Práctico Aleatorio
               </button>
@@ -2953,29 +3993,55 @@
             const sq = currentDynamicCase[subKey];
             const uAns = currentDynamicCase.userAnswers[subKey] || null;
             const isOk = uAns === sq.correct;
+            const getOptText = o => (typeof o === 'string' ? o : (o && o.text) || '');
+            const getOptWhy = o => (typeof o === 'string' ? '' : (o && o.why) || '');
+            const chosenObj = uAns ? sq.options.find(o => getOptText(o) === uAns) : null;
+            const correctObj = sq.options.find(o => getOptText(o) === sq.correct) || null;
+            const chosenWhy = chosenObj ? getOptWhy(chosenObj) : '';
+            const correctWhy = correctObj ? getOptWhy(correctObj) : '';
 
             return `
               <div style="margin-bottom:22px; padding-bottom:18px; border-bottom:1px solid var(--border-color);">
                 <div style="font-weight:700; font-size:0.98rem; margin-bottom:10px; color:var(--primary);">
                   ${escapeHtml(sq.label)}
                 </div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:10px;">
-                  ${sq.options.map(optText => {
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px;">
+                  ${sq.options.map((optItem, optIdx) => {
+                    const optText = getOptText(optItem);
+                    const optWhy = getOptWhy(optItem);
                     let cls = 'option-btn';
                     let badgeMsg = '';
+                    const optL = labLetters[optIdx] || String(optIdx + 1);
                     if (uAns) {
                       if (optText === sq.correct) {
                         cls += ' correct';
-                        badgeMsg = `<div style="font-size:0.76rem; color:#34d399; font-weight:700; margin-top:4px;">${uAns === optText ? '🎉 ¡Tu elección es correcta!' : '✅ Esta es la respuesta correcta'}</div>`;
+                        badgeMsg = `
+                          <div class="option-inline-feedback feedback-correct" style="margin-top:8px;">
+                            <strong>${uAns === optText ? '🎉 ¡ACERTASTE! · ¿Por qué SÍ es correcta?' : '✅ ESTA ES LA CORRECTA · ¿Por qué SÍ aplica?'}</strong><br/>
+                            ${escapeHtml(optWhy || sq.explain)}
+                          </div>
+                        `;
                       } else if (optText === uAns && !isOk) {
                         cls += ' wrong';
-                        badgeMsg = `<div style="font-size:0.76rem; color:#f87171; font-weight:700; margin-top:4px;">❌ Tu elección (Incorrecta)</div>`;
+                        badgeMsg = `
+                          <div class="option-inline-feedback feedback-user-wrong" style="margin-top:8px;">
+                            <strong>❌ TU ELECCIÓN (INCORRECTA) · ¿Por qué NO es esta?</strong><br/>
+                            ${escapeHtml(optWhy || 'No cumple los requisitos de este caso según la Ley N° 32069.')}
+                          </div>
+                        `;
+                      } else {
+                        badgeMsg = `
+                          <div class="option-inline-feedback feedback-other-wrong" style="margin-top:8px;">
+                            <strong>🚫 ¿Por qué NO es esta?:</strong> ${escapeHtml(optWhy || 'Se descarta frente a la regla legal aplicable.')}
+                          </div>
+                        `;
                       }
                     }
                     return `
-                      <button class="${cls}" style="padding:12px 14px; font-size:0.88rem; flex-direction:column; align-items:stretch;" onclick="answerDynamicSubQ('${subKey}', '${escapeHtml(optText).replace(/'/g, "\\'")}')">
+                      <button class="${cls}" style="padding:12px 14px; font-size:0.88rem; flex-direction:column; align-items:stretch;" onclick="answerDynamicSubQ('${subKey}', ${optIdx})">
                         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;">
-                          <span style="flex:1">${escapeHtml(optText)}</span>
+                          <span class="option-letter">${optL}</span>
+                          <span style="flex:1; font-weight:600;">${escapeHtml(optText)}</span>
                           ${uAns && optText === sq.correct ? '<span>✅</span>' : ''}
                           ${uAns && optText === uAns && !isOk ? '<span>❌</span>' : ''}
                         </div>
@@ -2985,13 +4051,16 @@
                   }).join('')}
                 </div>
                 ${uAns ? `
-                  <div class="option-inline-feedback ${isOk ? 'feedback-correct' : 'feedback-user-wrong'}" style="margin-top:10px; padding:12px 14px;">
+                  <div class="option-inline-feedback ${isOk ? 'feedback-correct' : 'feedback-user-wrong'}" style="margin-top:12px; padding:14px 16px;">
                     ${isOk ? `
-                      <div style="font-weight:800; margin-bottom:4px;">🎉 ¡ACERTASTE AL INSTANTE! («${escapeHtml(sq.correct)}»)</div>
-                      <div><strong>Sustento legal:</strong> ${escapeHtml(sq.explain)}</div>
+                      <div style="font-weight:800; margin-bottom:6px;">🎉 ¡ACERTASTE AL INSTANTE! («${escapeHtml(sq.correct)}»)</div>
+                      <div style="margin-bottom:4px;"><strong>🗣️ En sencillo, ¿por qué esta es la correcta?:</strong> ${escapeHtml(correctWhy || sq.explain)}</div>
+                      <div style="font-size:0.84rem; opacity:0.95;"><strong>📚 Base legal del caso:</strong> ${escapeHtml(sq.explain)}</div>
                     ` : `
-                      <div style="font-weight:800; margin-bottom:4px;">❌ TE EQUIVOCASTE: Marcaste «${escapeHtml(uAns)}», pero la RESPUESTA CORRECTA ES «${escapeHtml(sq.correct)}»</div>
-                      <div><strong>📌 Tenlo en cuenta para la próxima vez:</strong> ${escapeHtml(sq.explain)}</div>
+                      <div style="font-weight:800; margin-bottom:6px;">❌ TE EQUIVOCASTE: Marcaste «${escapeHtml(uAns)}», pero la correcta es «${escapeHtml(sq.correct)}»</div>
+                      ${chosenWhy ? `<div style="margin-bottom:6px;"><strong>🔴 ¿Por qué NO era «${escapeHtml(uAns)}»?:</strong> ${escapeHtml(chosenWhy)}</div>` : ''}
+                      <div style="margin-bottom:6px;"><strong>🟢 ¿Por qué SÍ es «${escapeHtml(sq.correct)}»?:</strong> ${escapeHtml(correctWhy || sq.explain)}</div>
+                      <div style="font-size:0.84rem; opacity:0.95;"><strong>📌 Tenlo en cuenta para la próxima vez:</strong> ${escapeHtml(sq.explain)}</div>
                     `}
                   </div>
                 ` : ''}
@@ -3007,7 +4076,8 @@
         </div>
       `;
     } else if (topesActiveTab === 'TRAPS') {
-      const tItem = TOPES_TRAP_ITEMS[topesTrapState.idx];
+      const trapData = getTrapCurrentItem();
+      const tItem = trapData.item;
       const tSel = topesTrapState.selected;
       const tOk = tSel === tItem.isTrue;
 
@@ -3016,7 +4086,7 @@
           <div class="question-meta-bar">
             <div>
               <span class="pill-tag" style="background:rgba(239,68,68,0.2); color:#f87171;">
-                🕵️ CAZA-TRAMPAS LEY 32069 vs. LEY 30225 · RETO ${topesTrapState.idx + 1} DE ${TOPES_TRAP_ITEMS.length}
+                🕵️ CAZA-TRAMPAS LEY 32069 vs. LEY 30225 · RETO ${trapData.pos + 1} DE ${trapData.total}
               </span>
               <span class="pill-tag gold" style="margin-left:6px;">${escapeHtml(tItem.topic)}</span>
             </div>
@@ -3114,50 +4184,62 @@
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px; margin-bottom:18px;">
             <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #38bdf8; font-size:0.84rem;">
               <h4 style="color:#38bdf8; margin-bottom:8px;">💰 1. Topes en UIT y Soles (1 UIT = S/ 5,350)</h4>
-              <div>• <strong>≤ 8 UIT (S/ 42,800):</strong> Contrato Menor (Directo DEC, sin garantía).</div>
-              <div>• <strong>≤ 50 UIT (S/ 267,500):</strong> Apelación resuelve Titular de Entidad.</div>
-              <div>• <strong>> 50 UIT (> S/ 267,500):</strong> Apelación resuelve Tribunal (TCP).</div>
+              <div>• <strong>≤ 8 UIT (S/ 42,800):</strong> Contrato Menor (SÍ RNP, PLADICOP y Art. 30; sin garantía).</div>
+              <div>• <strong>≤ 50 UIT (S/ 267,500):</strong> Apelación resuelve Entidad Contratante (AGA).</div>
+              <div>• <strong>> 50 UIT (> S/ 267,500):</strong> Apelación resuelve Tribunal (TCP del OECE).</div>
               <div>• <strong>Hasta S/ 485,000:</strong> LP Abreviada / CP Abreviado (Bienes/Serv.).</div>
-              <div>• <strong>Hasta S/ 5,000,000:</strong> LP Abreviada de Ejecución de Obra.</div>
+              <div>• <strong>Retención 10% (Art. 114):</strong> B/S ≤ S/ 480k | Obras ≤ S/ 5M | MYPE sin tope.</div>
             </div>
 
             <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #34d399; font-size:0.84rem;">
-              <h4 style="color:#34d399; margin-bottom:8px;">📊 2. Porcentajes Fijos del Examen</h4>
-              <div>• <strong>10%:</strong> Garantía de Fiel Cumplimiento y Tope de Penalidades (mora/otras).</div>
-              <div>• <strong>15%:</strong> Adicional de Obra que aprueba directo el Titular.</div>
+              <h4 style="color:#34d399; margin-bottom:8px;">📊 2. Porcentajes Fijos (Ley N° 32069)</h4>
+              <div>• <strong>0.5% / 3% (Art. 73.2):</strong> Garantía Apelación MYPE (0.5%, máx 25 UIT) vs. General (3%, máx 300 UIT).</div>
+              <div>• <strong>10%:</strong> Garantía Fiel Cumplimiento y Tope de Penalidades por mora/otras.</div>
+              <div>• <strong>≤ 15% / >15%–30% (Art. 64):</strong> Adicional Obra: ≤15% aprueba AGA; >15%–30% Titular (sin CGR).</div>
               <div>• <strong>25%:</strong> Tope de adicionales/reducciones en Bienes, Servicios y Consultoría.</div>
-              <div>• <strong>> 15% a 30%:</strong> Adicional de Obra con autorización previa de CGR.</div>
-              <div>• <strong>> 50%:</strong> En obras, si supera 50% de adicionales se resuelve el contrato.</div>
+              <div>• <strong>> 30%–50% / > 50% (Art. 64):</strong> >30%–50% Obra exige CGR previa; >50% prohibido.</div>
             </div>
 
             <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #fbbf24; font-size:0.84rem;">
               <h4 style="color:#fbbf24; margin-bottom:8px;">⏱️ 3. Plazos Clave y Puntajes SICAN</h4>
-              <div>• <strong>2 días háb.:</strong> Subsanar requisitos de admisibilidad de apelación.</div>
-              <div>• <strong>5 días háb.:</strong> Apelar LP/CP Abreviada, SIE y Comparación de Precios.</div>
-              <div>• <strong>8 días háb.:</strong> Apelar LP y CP Ordinarios.</div>
-              <div>• <strong>10 días háb.:</strong> Resolver ampliación de plazo (con silencio positivo).</div>
-              <div>• <strong>20 días háb.:</strong> Regularizar Contratación Directa por Emergencia.</div>
-              <div>• <strong>≥ 240 días cal.:</strong> Obra lleva JPRD obligatoria.</div>
-              <div>• <strong>30 / 43 / 58 pts:</strong> Básico (30) · Intermedio (43) · Avanzado (58).</div>
+              <div>• <strong>2 + 2 días háb. (Art. 78.4):</strong> Subsanar ofertas en PLADICOP (+2d de prórroga a pedido).</div>
+              <div>• <strong>5 días / 8 días háb.:</strong> Apelar Abreviadas (5d) vs. LP/CP Ordinarios (8d).</div>
+              <div>• <strong>15 días háb. / 30 días háb.:</strong> Pago valorización (15d) · Silencio fin obra (30d).</div>
+              <div>• <strong>20 días / 40 días háb.:</strong> Regularizar Emergencia (20d ordinaria / 40d masiva).</div>
+              <div>• <strong>JPRD (≥ 240d cal.):</strong> Recomendación 7d hábiles · Decisión 7d y 10d calendario.</div>
+              <div>• <strong>30 / 43 / 58 pts (72 preg.):</strong> Básico (30) · Intermedio (43) · Avanzado (58).</div>
             </div>
           </div>
 
           <div style="background:var(--bg-elevated); padding:16px; border-radius:10px; border:1px solid var(--border-color);">
-            <h4 style="color:#f87171; margin-bottom:10px;">
-              📌 Mis Errores Personales Corregidos — «Lo que debo tener en cuenta el día del examen» (${wrongList.length})
-            </h4>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <h4 style="color:#f87171; margin:0;">
+                📌 Mis Errores Personales Corregidos — «Lo que debo tener en cuenta el día del examen» (${wrongList.length})
+              </h4>
+              ${wrongList.length > 0 ? `
+                <button class="btn btn-primary btn-sm no-print" onclick="switchView('simulator'); startExam(Math.min(30, ${wrongList.length}), Math.max(10, Math.ceil(${wrongList.length} * 1.5)), 'MISTAKES_ONLY', '🔁 Simulacro Anti-Errores (Solo Falladas)')">
+                  🔁 Practicar estos ${wrongList.length} errores en Simulacro →
+                </button>
+              ` : ''}
+            </div>
             ${wrongList.length === 0 ? `
               <p style="font-size:0.85rem; color:var(--text-secondary);">¡Aún no tienes preguntas falladas registradas o ya corregiste todas! A medida que practiques, cualquier error aparecerá resumido aquí con su respuesta correcta.</p>
             ` : `
               <div style="display:flex; flex-direction:column; gap:8px;">
                 ${wrongList.slice(0, 15).map(wq => {
                   const uSel = state.answered[wq.id].selected;
+                  const uOpt = (wq.options || []).find(o => o.letter === uSel);
                   const cOpt = (wq.options || []).find(o => o.letter === wq.correct);
                   return `
-                    <div style="padding:8px 12px; background:var(--bg-surface); border-left:4px solid #10b981; border-radius:6px; font-size:0.82rem;">
+                    <div style="padding:10px 12px; background:var(--bg-surface); border-left:4px solid #10b981; border-radius:6px; font-size:0.82rem;">
                       <div><strong>Pregunta #${wq.id} (${escapeHtml(wq.concept)}):</strong> ${escapeHtml(wq.question)}</div>
-                      <div style="color:#34d399; margin-top:3px;">
-                        ✅ <strong>Respuesta Correcta (${wq.correct}):</strong> «${escapeHtml(cOpt ? cOpt.text : '')}» — <em>${escapeHtml((cOpt && cOpt.why) || wq.examTip || '')}</em>
+                      ${uOpt ? `
+                        <div style="color:#f87171; margin-top:4px;">
+                          ❌ <strong>Lo que marcaste (${uSel}):</strong> «${escapeHtml(uOpt.text)}» — ${escapeHtml(getSimpleOptionWhy(wq, uOpt))}
+                        </div>
+                      ` : ''}
+                      <div style="color:#34d399; margin-top:4px;">
+                        ✅ <strong>Respuesta Correcta (${wq.correct}):</strong> «${escapeHtml(cOpt ? cOpt.text : '')}» — <em>${escapeHtml(cOpt ? getSimpleOptionWhy(wq, cOpt) : (wq.examTip || ''))}</em>
                       </div>
                     </div>
                   `;
@@ -3168,7 +4250,8 @@
         </div>
       `;
     } else if (topesActiveTab === 'DAYS') {
-      const dgItem = DAYS_GAME_ITEMS[daysGameState.idx];
+      const daysData = getDaysCurrentItem();
+      const dgItem = daysData.item;
       const dgSel = daysGameState.selected;
       const dgOk = dgSel === dgItem.correct;
       tabBodyHtml = `
@@ -3183,7 +4266,7 @@
 
           <div style="background:var(--bg-elevated); border:2px solid var(--primary); border-radius:12px; padding:18px; margin-bottom:22px;">
             <div style="font-size:0.8rem; color:var(--text-muted); font-weight:700; margin-bottom:6px;">
-              RETO RÁPIDO (${daysGameState.idx + 1} de ${DAYS_GAME_ITEMS.length}) · Plazo: <strong style="color:#fbbf24;">${escapeHtml(dgItem.num)}</strong>
+              RETO RÁPIDO ALEATORIO (${daysData.pos + 1} de ${daysData.total}) · Plazo: <strong style="color:#fbbf24;">${escapeHtml(dgItem.num)}</strong>
             </div>
             <div style="font-size:1.05rem; font-weight:800; margin-bottom:14px;">${escapeHtml(dgItem.prompt)}</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
@@ -3235,29 +4318,24 @@
         </div>
       `;
     } else if (topesActiveTab === 'ACTORS') {
-      const agItem = ACTORS_GAME_ITEMS[actorsGameState.idx];
+      const actorsData = getActorsCurrentData();
+      const agItem = actorsData.item;
+      const actorBtns = actorsData.btns;
       const agSel = actorsGameState.selected;
       const agOk = agSel === agItem.correct;
-      const actorBtns = [
-        { code: 'AGA', label: '🏛️ AGA (Autoridad Gestión Administrativa)' },
-        { code: 'DEC', label: '🛒 DEC (Oficiales de Compras)' },
-        { code: 'USUARIA', label: '📋 Área Usuaria' },
-        { code: 'ATE', label: '🔬 ATE (Área Técnica Estratégica)' },
-        { code: 'TCP', label: '⚖️ TCP (Tribunal de Contrataciones)' }
-      ];
       tabBodyHtml = `
         <div class="question-box" style="border-top:5px solid #10b981;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
             <div>
               <span class="pill-tag green">🏛️ SIMULADOR DE AUTORIDADES (ART. 25 Y 74 LEY N° 32069)</span>
-              <h3 style="margin-top:6px;">¿Qué órgano o autoridad es competente para aprobar o resolver este acto?</h3>
+              <h3 style="margin-top:6px;">¿Qué órgano o autoridad es competente para aprobar o resolver este acto? (Botones aleatorios)</h3>
             </div>
             <div style="font-weight:800; color:#34d399;">🔥 Racha: ${actorsGameState.streak} · 🏆 Récord: ${actorsGameState.best}</div>
           </div>
 
           <div style="background:var(--bg-elevated); border:2px solid #10b981; border-radius:12px; padding:18px; margin-bottom:22px;">
             <div style="font-size:0.8rem; color:var(--text-muted); font-weight:700; margin-bottom:6px;">
-              CASO DE COMPETENCIA (${actorsGameState.idx + 1} de ${ACTORS_GAME_ITEMS.length}):
+              CASO DE COMPETENCIA ALEATORIO (${actorsData.pos + 1} de ${actorsData.total}):
             </div>
             <div style="font-size:1.05rem; font-weight:800; margin-bottom:14px;">«${escapeHtml(agItem.task)}»</div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
@@ -3301,11 +4379,11 @@
             </div>
 
             <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #34d399; font-size:0.84rem; line-height:1.55;">
-              <h4 style="color:#34d399; margin-bottom:8px;">📊 2. Porcentajes y Segmentación</h4>
+              <h4 style="color:#34d399; margin-bottom:8px;">📊 2. Porcentajes y Segmentación (Ley 32069)</h4>
               <div>• <strong>0.5% MYPE vs. 3% General (Art. 73.2):</strong> Garantía por apelación = 3% (tope 300 UIT) general; <strong>0.5% (tope 25 UIT) para MYPE</strong>.</div>
               <div>• <strong>10%:</strong> Garantía de Fiel Cumplimiento, Tope de Penalidad por Mora y umbral de instalación para Pago Mixto (>10%).</div>
               <div>• <strong>> 30% en Persona Jurídica (Art. 30):</strong> Impedimento societario para autoridad o pariente hasta 2° grado.</div>
-              <div>• <strong>> 40% y > 50% en Obras:</strong> Adicional > 40% exige autorización expresa; modificación > 50% está <strong>PROHIBIDA</strong>.</div>
+              <div>• <strong>Adicionales Obra (Art. 64 Ley 32069):</strong> ≤15% AGA | >15%–30% Titular (sin CGR) | >30%–50% Titular + Contraloría (CGR) | >50% <strong>PROHIBIDO</strong>.</div>
               <div>• <strong>Segmentación (Art. 125):</strong> Rutinarias/Operacionales (bajo riesgo = reducir costos y oportunidad) | Críticas/Estratégicas (alto riesgo = disminuir riesgos; desierto o <=3 postores bienes / <=2 servicios en últimos 2 años).</div>
             </div>
 
@@ -3628,20 +4706,23 @@
       plazoApel = '8 días hábiles desde la notificación en PLADICOP';
     }
 
-    const resuelveApel = monto <= 260000
-      ? 'La propia Entidad Contratante (Autoridad de la Gestión Administrativa - AGA / DEC, nunca el Comité)'
-      : 'El Tribunal de Contrataciones Públicas (TCP) si supera el tope de ley (50 UIT)';
+    const resuelveApel = monto <= 267500
+      ? 'La propia Entidad Contratante (Autoridad de la Gestión Administrativa - AGA, Art. 74 Ley 32069)'
+      : 'El Tribunal de Contrataciones Públicas (TCP del OECE) por superar 50 UIT (> S/ 267,500)';
 
     const jprdStatus = dias >= 240
       ? `✅ Duración ≥ 240 días calendario (${dias} días): Cumple el límite mínimo de duración para JPRD obligatoria en obras (según cuantía).`
       : `ℹ️ Duración < 240 días calendario (${dias} días): No alcanza el mínimo de 240 días para obligatoriedad de JPRD.`;
+
+    const tope15 = Math.round(monto * 0.15);
+    const tope30 = Math.round(monto * 0.30);
 
     outEl.innerHTML = `
       <div style="margin-bottom:8px;">📌 <strong>Procedimiento que corresponde:</strong> <span style="color:var(--primary); font-weight:800;">${proc}</span></div>
       <div style="margin-bottom:8px;">⏱️ <strong>Plazo máximo para Apelar:</strong> <strong>${plazoApel}</strong></div>
       <div style="margin-bottom:8px;">🏛️ <strong>Órgano que resuelve Apelación:</strong> ${resuelveApel}</div>
       <div style="margin-bottom:8px;">🛡️ <strong>Garantía de Fiel Cumplimiento (10%):</strong> <span style="color:var(--success); font-weight:800;">S/ ${garantia.toLocaleString('es-PE')}</span></div>
-      <div style="margin-bottom:8px;">🏗️ <strong>Tope Adicional Obra con autorización (40%) / Máx. absoluto (50%):</strong> S/ ${tope40.toLocaleString('es-PE')} (40%) | S/ ${tope50.toLocaleString('es-PE')} (50%)</div>
+      <div style="margin-bottom:8px;">🏗️ <strong>Adicionales Obra (Art. 64 Ley 32069):</strong> ≤15% AGA (S/ ${tope15.toLocaleString('es-PE')}) | >15%–30% Titular (S/ ${tope30.toLocaleString('es-PE')}, sin CGR) | >30%–50% Titular + CGR (máx. S/ ${tope50.toLocaleString('es-PE')})</div>
       <div>⚖️ <strong>Regla JPRD por duración:</strong> ${jprdStatus}</div>
     `;
   };
@@ -3694,11 +4775,20 @@
       return;
     }
     window.speechSynthesis.cancel();
-    const q = (window.OECE_QUESTIONS || []).find(x => x.id === qid);
+    const activeSection = document.querySelector('.view-section.active');
+    const inSim = activeSection && activeSection.id === 'view-simulator' && activeExam;
+    const q = inSim
+      ? activeExam.questions.find(x => x.id === qid)
+      : getTrainerPreparedQuestion((window.OECE_QUESTIONS || []).find(x => x.id === qid));
     if (!q) return;
 
+    const inStrictMode = !!(inSim && activeExam && activeExam.strictSican);
     const correctOpt = q.options.find(o => o.letter === q.correct);
-    const ansText = `La respuesta correcta es la opción ${q.correct}: ${correctOpt ? correctOpt.text : ''}. Regla de oro: ${q.examTip}`;
+    const simpleSpeakWhy = correctOpt ? getSimpleOptionWhy(q, correctOpt) : '';
+    const optsVoice = q.options.map(o => `Opción ${o.letter}: ${o.text}`).join('. ');
+    const ansText = inStrictMode
+      ? `${optsVoice}.`
+      : `La respuesta correcta es la opción ${q.correct}: ${correctOpt ? correctOpt.text : ''}. ${simpleSpeakWhy}`;
     const utter = new SpeechSynthesisUtterance(`Pregunta ${q.id}. ${q.question}. ${ansText}`);
     utter.lang = 'es-PE';
     utter.rate = 1.03;
