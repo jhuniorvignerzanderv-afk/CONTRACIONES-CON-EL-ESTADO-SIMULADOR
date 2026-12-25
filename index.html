@@ -80,7 +80,7 @@
 
       <button class="nav-btn" data-view="tools" onclick="switchView('tools')">
         <span class="nav-icon">🧮</span>
-        <span>Calculadora & Anti-Trampas</span>
+        <span>Calculadora, Siglas & Trampas</span>
         <span class="nav-badge" style="background:#f59e0b; color:#0f172a">Nuevo</span>
       </button>
 
@@ -123,6 +123,9 @@
 
       <div class="topbar-info">
         <span class="pill-tag green" id="topStatsPill">✅ 0 dominadas · 🎯 Precisión: 0%</span>
+        <button class="btn btn-outline btn-sm" style="border-color:#2563eb; color:#1d4ed8; font-weight:800;" onclick="openSiglasModal()" title="Diccionario rápido de siglas: AGA, DEC, TCP, JPRD, PLADICOP, PAS, MDA...">
+          🔤 Siglas (AGA, DEC...)
+        </button>
         <button class="btn btn-primary btn-sm" style="background:#ef4444; font-weight:800;" onclick="openExpress5Min()" title="Ver las 30 reglas y cifras clave en 5 minutos antes de entrar al examen SICAN">
           🚨 Repaso 5 Min Pre-Examen
         </button>
@@ -222,6 +225,31 @@
       <span>Tarjetas</span>
     </button>
   </nav>
+
+  <!-- MODAL RAPIDO DE SIGLAS Y ABREVIATURAS OECE -->
+  <div id="siglasModalBackdrop" class="siglas-modal-backdrop no-print" onclick="if (event.target === this) closeSiglasModal()" role="dialog" aria-modal="true" aria-labelledby="siglasModalTitle">
+    <div class="siglas-modal-panel">
+      <div class="siglas-modal-header">
+        <div>
+          <h3 id="siglasModalTitle" style="margin:0; font-size:1.1rem; font-weight:900;">🔤 Diccionario Rápido de Siglas y Abreviaturas OECE</h3>
+          <div style="font-size:0.82rem; color:var(--text-muted); margin-top:2px;">Significado completo en palabras sencillas + trampa típica de examen</div>
+        </div>
+        <button class="btn btn-outline btn-sm" onclick="closeSiglasModal()" aria-label="Cerrar diccionario de siglas">✖ Cerrar</button>
+      </div>
+      <div class="siglas-modal-toolbar">
+        <input id="modalSiglasSearch" class="siglas-search-input" type="search" placeholder="Buscar sigla o significado (ej. AGA, DEC, TCP, JPRD, RMV, B/S...)" oninput="renderModalSiglasGrid()" />
+        <div style="display:flex; gap:6px; flex-wrap:wrap;" id="modalSiglasCatRow">
+          <button class="btn btn-sm btn-primary" data-sigla-cat="ALL" onclick="setModalSiglasCat('ALL', this)">Todas</button>
+          <button class="btn btn-sm btn-outline" data-sigla-cat="ORGANOS" onclick="setModalSiglasCat('ORGANOS', this)">Órganos (AGA, DEC, TCP)</button>
+          <button class="btn btn-sm btn-outline" data-sigla-cat="SISTEMA" onclick="setModalSiglasCat('SISTEMA', this)">Plataformas (OECE, RNP)</button>
+          <button class="btn btn-sm btn-outline" data-sigla-cat="PROCEDIMIENTOS" onclick="setModalSiglasCat('PROCEDIMIENTOS', this)">Métodos (LP, CP, SIE)</button>
+          <button class="btn btn-sm btn-outline" data-sigla-cat="CONTRATOS" onclick="setModalSiglasCat('CONTRATOS', this)">Contratos (JPRD, PAS)</button>
+          <button class="btn btn-sm btn-outline" data-sigla-cat="ECONOMIA" onclick="setModalSiglasCat('ECONOMIA', this)">Montos (UIT, MYPE, B/S)</button>
+        </div>
+      </div>
+      <div id="modalSiglasGrid" class="siglas-modal-body"></div>
+    </div>
+  </div>
 
   <script src="data.js"></script>
   <script src="study_content.js"></script>

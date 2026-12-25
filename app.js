@@ -228,6 +228,146 @@
       .trim();
   }
 
+  // ==========================================
+  // GLOSARIO Y AYUDA CONTEXTUAL DE SIGLAS OECE
+  // ==========================================
+  let _modalSiglasCat = 'ALL';
+  let _toolsSiglasCat = 'ALL';
+
+  function getSiglasCatalog() {
+    return Array.isArray(window.OECE_SIGLAS) ? window.OECE_SIGLAS : [];
+  }
+
+  function extractSiglasFromText(text) {
+    const catalog = getSiglasCatalog();
+    if (!catalog.length || !text) return [];
+    const cleanText = String(text).replace(/<[^>]+>/g, ' ');
+    const rawTokens = cleanText.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ0-9]+/g) || [];
+    const exactSet = new Set(rawTokens);
+    const upperSet = new Set(rawTokens.map(t => t.toUpperCase()));
+    const hasBS = /(?:^|[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9])B\/S(?:[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]|$)/i.test(cleanText);
+
+    return catalog.filter(item => {
+      if (item.sigla === 'B/S') return hasBS;
+      const keys = [item.sigla].concat(item.aliases || []);
+      return keys.some(k => {
+        if (exactSet.has(k)) return true;
+        // Para siglas cortas de 2 letras (LP, CP, AS, CD), exigimos mayuscula exacta para no cruzar con palabras comunes.
+        if (k.length <= 2) return false;
+        return upperSet.has(k.toUpperCase());
+      });
+    });
+  }
+
+  function renderSiglaCardsHtml(items) {
+    return (items || []).map(item => `
+      <div class="sigla-mini-card">
+        <div class="sigla-mini-head">
+          <span class="sigla-code">${escapeHtml(item.sigla)}</span>
+          <span class="sigla-full">${escapeHtml(item.full)}</span>
+        </div>
+        <div class="sigla-desc">${escapeHtml(item.simple)}</div>
+        ${item.trap ? `<div class="sigla-trap">⚠️ <strong>Fija / Ojo:</strong> ${escapeHtml(item.trap)}</div>` : ''}
+      </div>
+    `).join('');
+  }
+
+  function renderSiglasHelperHtml(text, label, openByDefault = false) {
+    const found = extractSiglasFromText(text);
+    if (!found.length) return '';
+    return `
+      <details class="siglas-helper-box no-print"${openByDefault ? ' open' : ''}>
+        <summary class="siglas-helper-summary">
+          <span>${escapeHtml(label || '🔤 ¿No conoces alguna sigla? Toca aquí para ver qué significa')}</span>
+          <span class="siglas-chip-row">
+            ${found.map(f => `<span class="sigla-chip" title="${escapeHtml(f.full)}">${escapeHtml(f.sigla)}</span>`).join('')}
+          </span>
+        </summary>
+        <div class="siglas-helper-body">
+          ${renderSiglaCardsHtml(found)}
+        </div>
+      </details>
+    `;
+  }
+
+  function filterSiglasList(searchValue, catValue) {
+    const q = String(searchValue || '').trim().toLowerCase();
+    const cat = catValue || 'ALL';
+    return getSiglasCatalog().filter(item => {
+      if (cat !== 'ALL' && item.category !== cat) return false;
+      if (!q) return true;
+      const hay = `${item.sigla} ${item.full} ${item.simple} ${item.trap || ''} ${(item.aliases || []).join(' ')}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  window.openSiglasModal = function (presetQuery = '') {
+    const backdrop = document.getElementById('siglasModalBackdrop');
+    if (!backdrop) return;
+    const searchEl = document.getElementById('modalSiglasSearch');
+    if (searchEl && typeof presetQuery === 'string') {
+      searchEl.value = presetQuery;
+    }
+    backdrop.classList.add('open');
+    renderModalSiglasGrid();
+    if (searchEl) setTimeout(() => searchEl.focus(), 40);
+  };
+
+  window.closeSiglasModal = function () {
+    const backdrop = document.getElementById('siglasModalBackdrop');
+    if (backdrop) backdrop.classList.remove('open');
+  };
+
+  window.setModalSiglasCat = function (cat, btnEl) {
+    _modalSiglasCat = cat || 'ALL';
+    const row = document.getElementById('modalSiglasCatRow');
+    if (row) {
+      row.querySelectorAll('button').forEach(b => {
+        const active = b.dataset.siglaCat === _modalSiglasCat;
+        b.className = `btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`;
+      });
+    }
+    renderModalSiglasGrid();
+  };
+
+  window.renderModalSiglasGrid = function () {
+    const grid = document.getElementById('modalSiglasGrid');
+    if (!grid) return;
+    const searchEl = document.getElementById('modalSiglasSearch');
+    const items = filterSiglasList(searchEl ? searchEl.value : '', _modalSiglasCat);
+    grid.innerHTML = items.length
+      ? renderSiglaCardsHtml(items)
+      : `<div style="grid-column:1 / -1; text-align:center; padding:24px; color:var(--text-muted);">No encontramos ninguna sigla con ese filtro. Prueba buscando <strong>AGA</strong>, <strong>DEC</strong>, <strong>TCP</strong>, <strong>JPRD</strong>, <strong>PLADICOP</strong> o <strong>RMV</strong>.</div>`;
+  };
+
+  window.setToolsSiglasCat = function (cat) {
+    _toolsSiglasCat = cat || 'ALL';
+    const row = document.getElementById('toolsSiglasCatRow');
+    if (row) {
+      row.querySelectorAll('button').forEach(b => {
+        const active = b.dataset.toolsSiglaCat === _toolsSiglasCat;
+        b.className = `btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`;
+      });
+    }
+    renderToolsSiglasGrid();
+  };
+
+  window.renderToolsSiglasGrid = function () {
+    const grid = document.getElementById('toolsSiglasGrid');
+    if (!grid) return;
+    const searchEl = document.getElementById('toolsSiglasSearch');
+    const items = filterSiglasList(searchEl ? searchEl.value : '', _toolsSiglasCat);
+    const countEl = document.getElementById('toolsSiglasCount');
+    if (countEl) countEl.textContent = `${items.length} sigla(s)`;
+    grid.innerHTML = items.length
+      ? renderSiglaCardsHtml(items)
+      : `<div style="grid-column:1 / -1; text-align:center; padding:20px; color:var(--text-muted);">Sin coincidencias. Borra el texto para ver las ${getSiglasCatalog().length} siglas clave.</div>`;
+  };
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeSiglasModal();
+  });
+
   // NAVIGATION
   window.switchView = function (viewId) {
     document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
@@ -615,6 +755,8 @@
         </div>
       </div>
 
+      ${renderSiglasHelperHtml(`${activeMod.summary} ${activeMod.keyPoints.map(k => `${k.title} ${k.body} ${k.highlight}`).join(' ')}`, `🔤 Siglas abreviadas usadas en ${activeMod.code} (toca para ver significado)`)}
+
       <div>
         ${activeMod.keyPoints.map((kp, idx) => `
           <div class="keypoint-card">
@@ -916,6 +1058,8 @@
         <div class="question-stem">
           ${dispQ.id}. ${formatQuestionStem(dispQ.question)}
         </div>
+
+        ${renderSiglasHelperHtml(`${dispQ.concept} ${dispQ.question} ${(dispQ.options || []).map(o => o.text).join(' ')} ${dispQ.legalRef || ''}`, '🔤 ¿No conoces una sigla de esta pregunta? Toca aquí')}
 
         <div class="options-list">
           ${dispQ.options.map(opt => {
@@ -1516,6 +1660,8 @@
             ${activeExam.currentIndex + 1}. ${formatQuestionStem(q.question, isStrict)}
           </div>
 
+          ${!isStrict ? renderSiglasHelperHtml(`${q.concept} ${q.question} ${(q.options || []).map(o => o.text).join(' ')}`, '🔤 ¿Qué significan las siglas de esta pregunta?') : ''}
+
           ${showInstant ? `
             <div class="option-inline-feedback ${isSelectedCorrect ? 'feedback-correct' : 'feedback-user-wrong'}" style="margin-bottom:16px; padding:14px 16px; font-size:0.95rem;">
               ${isSelectedCorrect ? `
@@ -1983,6 +2129,8 @@
             <div style="font-weight:700; font-size:1.05rem; margin-bottom:14px;">
               ${escapeHtml(q.question)}
             </div>
+
+            ${renderSiglasHelperHtml(`${q.concept} ${q.question} ${(q.options || []).map(o => o.text).join(' ')} ${q.legalRef || ''}`, '🔤 Significado de las siglas en esta pregunta')}
 
             <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;">
               ${q.options.map(opt => {
@@ -3781,9 +3929,11 @@
             </div>
           </div>
 
-          <div class="question-stem" style="font-size:1.12rem; margin-bottom:18px;">
+          <div class="question-stem" style="font-size:1.12rem; margin-bottom:12px;">
             ${escapeHtml(gItem.prompt)}
           </div>
+
+          ${renderSiglasHelperHtml(`${gItem.prompt} ${gItem.badge} ${qgOptions.map(getQgText).join(' ')}`, '🔤 ¿No conoces una sigla de este reto? Toca aquí')}
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
             ${qgOptions.map((optItem, optIdx) => {
@@ -3884,7 +4034,7 @@
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(139,92,246,0.2); color:#a78bfa;">S/ 5,000,000</span>
-                <div><strong>Frontera en Obras / Retención No-MYPE:</strong> Hasta S/ 5M es LP Abreviada de Obra (y retención 10% en Obras No-MYPE; B/S ≤ S/ 480k; MYPE sin tope).</div>
+                <div><strong>Frontera en Obras / Retención No-MYPE:</strong> Hasta S/ 5M es LP Abreviada de Obra (y retención 10% en Obras No-MYPE; Bienes y Servicios ≤ S/ 480k; MYPE sin tope).</div>
               </div>
             </div>
 
@@ -3959,6 +4109,8 @@
               </div>
             </div>
           </div>
+
+          ${renderSiglasHelperHtml('OECE DEC RNP PLADICOP AGA TCP CGR LP CP SIE PAS JPRD B/S UIT MYPE', '🔤 Significado de todas las siglas usadas en las 4 Escaleras (UIT, DEC, AGA, TCP, CGR, JPRD...)')}
         </div>
       `;
     } else if (topesActiveTab === 'LAB') {
@@ -3984,10 +4136,12 @@
             </div>
           </div>
 
-          <div style="background:var(--bg-elevated); border-left:4px solid #8b5cf6; padding:16px 20px; border-radius:8px; font-size:1.05rem; font-weight:700; margin-bottom:22px;">
+          <div style="background:var(--bg-elevated); border-left:4px solid #8b5cf6; padding:16px 20px; border-radius:8px; font-size:1.05rem; font-weight:700; margin-bottom:14px;">
             📋 PLANTEAMIENTO DEL CASO:<br/>
             <span style="font-weight:500; color:var(--text-main);">${escapeHtml(currentDynamicCase.scenario)}</span>
           </div>
+
+          ${renderSiglasHelperHtml(`${currentDynamicCase.scenario} ${currentDynamicCase.q1.label} ${currentDynamicCase.q2.label} ${currentDynamicCase.q3.label} ${(currentDynamicCase.q1.options||[]).map(o => o.text||o).join(' ')} ${(currentDynamicCase.q2.options||[]).map(o => o.text||o).join(' ')} ${(currentDynamicCase.q3.options||[]).map(o => o.text||o).join(' ')}`, '🔤 ¿Hay una sigla que no conoces en este caso práctico? Toca aquí')}
 
           ${['q1', 'q2', 'q3'].map(subKey => {
             const sq = currentDynamicCase[subKey];
@@ -4093,10 +4247,12 @@
             <div style="font-weight:800; color:#f59e0b;">🔥 Racha sin caer en trampas: ${topesTrapState.streak}</div>
           </div>
 
-          <div style="background:var(--bg-elevated); padding:20px; border-radius:10px; border-left:4px solid #f59e0b; font-size:1.12rem; font-weight:700; margin-bottom:18px;">
+          <div style="background:var(--bg-elevated); padding:20px; border-radius:10px; border-left:4px solid #f59e0b; font-size:1.12rem; font-weight:700; margin-bottom:14px;">
             🔍 Analiza esta afirmación de examen:<br/>
             <span style="color:var(--text-main); font-weight:600;">${escapeHtml(tItem.statement)}</span>
           </div>
+
+          ${renderSiglasHelperHtml(`${tItem.topic} ${tItem.statement} ${tItem.why || ''}`, '🔤 ¿No conoces una sigla de esta afirmación? Toca aquí')}
 
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
             <button class="option-btn ${tSel !== null ? (tItem.isTrue ? 'correct' : (tSel === true ? 'wrong' : '')) : ''}" style="justify-content:center; font-size:1rem; font-weight:800; padding:16px;" onclick="answerTopesTrap(true)">
@@ -4139,10 +4295,12 @@
             </div>
           </div>
 
-          <div style="background:var(--bg-elevated); padding:16px; border-radius:10px; border-left:4px solid #10b981; margin-bottom:18px;">
+          <div style="background:var(--bg-elevated); padding:16px; border-radius:10px; border-left:4px solid #10b981; margin-bottom:14px;">
             <div style="font-size:1.08rem; font-weight:800; color:var(--text-main);">${escapeHtml(curTree.title)}</div>
             <div style="font-size:0.86rem; color:var(--text-secondary);">${escapeHtml(curTree.subtitle)}</div>
           </div>
+
+          ${renderSiglasHelperHtml(`${curTree.title} ${curTree.subtitle} ${curTree.steps.map(s => `${s.question} ${s.yes} ${s.no}`).join(' ')}`, '🔤 Siglas utilizadas en este Árbol de Decisión')}
 
           <div style="display:flex; flex-direction:column; gap:14px;">
             ${curTree.steps.map((st, idx) => `
@@ -4187,8 +4345,8 @@
               <div>• <strong>≤ 8 UIT (S/ 42,800):</strong> Contrato Menor (SÍ RNP, PLADICOP y Art. 30; sin garantía).</div>
               <div>• <strong>≤ 50 UIT (S/ 267,500):</strong> Apelación resuelve Entidad Contratante (AGA).</div>
               <div>• <strong>> 50 UIT (> S/ 267,500):</strong> Apelación resuelve Tribunal (TCP del OECE).</div>
-              <div>• <strong>Hasta S/ 485,000:</strong> LP Abreviada / CP Abreviado (Bienes/Serv.).</div>
-              <div>• <strong>Retención 10% (Art. 114):</strong> B/S ≤ S/ 480k | Obras ≤ S/ 5M | MYPE sin tope.</div>
+              <div>• <strong>Hasta S/ 485,000:</strong> Licitación Pública (LP) / Concurso Público (CP) Abreviado (Bienes y Servicios).</div>
+              <div>• <strong>Retención 10% (Art. 114):</strong> Bienes y Servicios (B/S) ≤ S/ 480k | Obras ≤ S/ 5M | MYPE sin tope.</div>
             </div>
 
             <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #34d399; font-size:0.84rem;">
@@ -4208,6 +4366,17 @@
               <div>• <strong>20 días / 40 días háb.:</strong> Regularizar Emergencia (20d ordinaria / 40d masiva).</div>
               <div>• <strong>JPRD (≥ 240d cal.):</strong> Recomendación 7d hábiles · Decisión 7d y 10d calendario.</div>
               <div>• <strong>30 / 43 / 58 pts (72 preg.):</strong> Básico (30) · Intermedio (43) · Avanzado (58).</div>
+            </div>
+
+            <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #8b5cf6; font-size:0.82rem;">
+              <h4 style="color:#a78bfa; margin-bottom:8px;">🔤 4. Diccionario Exprés de Siglas Clave</h4>
+              <div>• <strong>OECE:</strong> Org. Especializado Contrataciones Públicas (antes OSCE).</div>
+              <div>• <strong>AGA:</strong> Autoridad de la Gestión Administrativa (Gerente Gral./Admin.).</div>
+              <div>• <strong>DEC:</strong> Dependencia Encargada de Contrataciones (antes OEC/Logística).</div>
+              <div>• <strong>TCP / CGR:</strong> Tribunal de Contrataciones Públicas / Contraloría General.</div>
+              <div>• <strong>JPRD / PAS:</strong> Junta Prevención y Resol. Disputas / Proc. Sancionador.</div>
+              <div>• <strong>PLADICOP / RNP / MDA:</strong> Plataforma Digital Única / Reg. Proveedores / Mod. Diferenciada.</div>
+              <div>• <strong>MYPE / RMV / B/S:</strong> Micro y Pequeña Empresa / Sueldo Mínimo / Bienes y Servicios.</div>
             </div>
           </div>
 
@@ -4269,6 +4438,7 @@
               RETO RÁPIDO ALEATORIO (${daysData.pos + 1} de ${daysData.total}) · Plazo: <strong style="color:#fbbf24;">${escapeHtml(dgItem.num)}</strong>
             </div>
             <div style="font-size:1.05rem; font-weight:800; margin-bottom:14px;">${escapeHtml(dgItem.prompt)}</div>
+            ${renderSiglasHelperHtml(`${dgItem.prompt} ${dgItem.why || ''} PLADICOP JPRD PAS TCP LP CP SIE`, '🔤 Significado de siglas en estos plazos')}
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
               <button class="btn ${dgSel ? (dgItem.correct === 'HABILES' ? 'btn-success' : (dgSel === 'HABILES' ? 'btn-danger' : 'btn-outline')) : 'btn-primary'}" style="padding:14px; font-size:0.95rem; font-weight:800;" onclick="answerDaysGame('HABILES')">
                 💼 DÍAS HÁBILES (${dgItem.num})
@@ -4338,6 +4508,7 @@
               CASO DE COMPETENCIA ALEATORIO (${actorsData.pos + 1} de ${actorsData.total}):
             </div>
             <div style="font-size:1.05rem; font-weight:800; margin-bottom:14px;">«${escapeHtml(agItem.task)}»</div>
+            ${renderSiglasHelperHtml(`${agItem.task} ${actorBtns.map(b => `${b.code} ${b.label}`).join(' ')}`, '🔤 Significado de las siglas de estas autoridades (AGA, DEC, TCP, CGR...)')}
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
               ${actorBtns.map(b => `
                 <button class="btn ${agSel ? (agItem.correct === b.code ? 'btn-success' : (agSel === b.code ? 'btn-danger' : 'btn-outline')) : 'btn-outline'}" style="padding:12px; font-weight:700;" onclick="answerActorsGame('${b.code}')">
@@ -4395,6 +4566,18 @@
               <div>• <strong>15 y 30 días hábiles:</strong> Pago de valorización (15d háb.) y silencio en recepción de obra (30d háb. = conformidad).</div>
               <div>• <strong>JPRD (Directiva 002-2025):</strong> >= 240d cal. obligatoria | Recomendación = <strong>7d hábiles</strong> | Decisión = <strong>7d calendario</strong> firme y <strong>10d calendario</strong> implementar.</div>
               <div>• <strong>Emergencia y PAS:</strong> Regularizar emergencia = <strong>20d hábiles</strong> (<strong>40d hábiles</strong> masiva) | PAS: <strong>10d hábiles</strong> descargos y <strong>4 meses</strong> fase instructiva.</div>
+            </div>
+
+            <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #8b5cf6; font-size:0.82rem; line-height:1.5;">
+              <h4 style="color:#a78bfa; margin-bottom:8px;">🔤 4. Glosario Exprés de Siglas Clave</h4>
+              <div>• <strong>OECE:</strong> Org. Especializado Contrataciones Públicas (reemplazó a OSCE).</div>
+              <div>• <strong>AGA:</strong> Autoridad de la Gestión Administrativa (Gerente Gral./Admin.).</div>
+              <div>• <strong>DEC:</strong> Dependencia Encargada de Contrataciones (antes OEC / Logística).</div>
+              <div>• <strong>TCP / CGR:</strong> Tribunal Contrataciones Públicas / Contraloría General.</div>
+              <div>• <strong>JPRD / PAS:</strong> Junta Prevención Disputas / Proc. Admin. Sancionador.</div>
+              <div>• <strong>PLADICOP / RNP / MDA:</strong> Plataforma Digital / Reg. Proveedores / Mod. Diferenciada.</div>
+              <div>• <strong>LP / CP / SIE:</strong> Licitación Pública / Concurso Público / Subasta Inversa.</div>
+              <div>• <strong>MYPE / RMV / B/S:</strong> Micro-Pequeña Empresa / Sueldo Mínimo / Bienes y Servicios.</div>
             </div>
           </div>
         </div>
@@ -4618,11 +4801,36 @@
           </div>
         `).join('')}
       </div>
+
+      <!-- 5. DICCIONARIO COMPLETO DE SIGLAS Y ABREVIATURAS OECE -->
+      <div id="glosarioSiglasSection" class="section-header" style="margin-top:32px;">
+        <div>
+          <h3 class="section-title">🔤 5. Diccionario Completo de Siglas y Abreviaturas OECE</h3>
+          <p style="font-size:0.86rem; color:var(--text-secondary);">Busca cualquier abreviatura del balotario o casuísticas (AGA, DEC, TCP, JPRD, PLADICOP, PAS, MDA, RMV, B/S...) para ver su significado sencillo y qué trampa cuidarte en el examen.</p>
+        </div>
+        <span class="pill-tag green" id="toolsSiglasCount">${getSiglasCatalog().length} sigla(s)</span>
+      </div>
+
+      <div class="question-box" style="margin-bottom:28px;">
+        <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:14px;">
+          <input id="toolsSiglasSearch" class="siglas-search-input" type="search" placeholder="Buscar sigla o significado (ej. AGA, DEC, TCP, JPRD, MYPE, RMV...)" oninput="renderToolsSiglasGrid()" />
+          <div style="display:flex; gap:6px; flex-wrap:wrap;" id="toolsSiglasCatRow">
+            <button class="btn btn-sm btn-primary" data-tools-sigla-cat="ALL" onclick="setToolsSiglasCat('ALL')">Todas</button>
+            <button class="btn btn-sm btn-outline" data-tools-sigla-cat="ORGANOS" onclick="setToolsSiglasCat('ORGANOS')">Órganos (AGA, DEC, TCP)</button>
+            <button class="btn btn-sm btn-outline" data-tools-sigla-cat="SISTEMA" onclick="setToolsSiglasCat('SISTEMA')">Plataformas (OECE, RNP)</button>
+            <button class="btn btn-sm btn-outline" data-tools-sigla-cat="PROCEDIMIENTOS" onclick="setToolsSiglasCat('PROCEDIMIENTOS')">Métodos (LP, CP, SIE)</button>
+            <button class="btn btn-sm btn-outline" data-tools-sigla-cat="CONTRATOS" onclick="setToolsSiglasCat('CONTRATOS')">Contratos (JPRD, PAS)</button>
+            <button class="btn btn-sm btn-outline" data-tools-sigla-cat="ECONOMIA" onclick="setToolsSiglasCat('ECONOMIA')">Montos (UIT, MYPE, B/S)</button>
+          </div>
+        </div>
+        <div id="toolsSiglasGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;"></div>
+      </div>
     `;
 
     runLiveCalculator();
     runSicanEvaluator();
     runMoraCalculator();
+    renderToolsSiglasGrid();
   }
 
   window.runMoraCalculator = function () {

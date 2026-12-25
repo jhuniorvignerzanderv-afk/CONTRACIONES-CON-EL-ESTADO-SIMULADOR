@@ -1058,3 +1058,269 @@ window.OECE_TOPES_QUESTIONS = [
     ]
   }
 ];
+
+// ==========================================
+// DICCIONARIO DE SIGLAS Y ABREVIATURAS OECE
+// ==========================================
+window.OECE_SIGLAS = [
+  {
+    sigla: "OECE",
+    full: "Organismo Especializado para las Contrataciones Públicas Eficientes",
+    category: "SISTEMA",
+    simple: "Es el nuevo nombre del antiguo OSCE bajo la Ley N° 32069. Supervisa las compras públicas, administra el RNP y PLADICOP, y certifica a los compradores.",
+    trap: "Ojo en el examen: si una alternativa usa 'OSCE' para funciones nuevas de la Ley 32069, verifica si es una trampa de norma antigua (Ley 30225)."
+  },
+  {
+    sigla: "OSCE",
+    full: "Organismo Supervisor de las Contrataciones del Estado (norma anterior)",
+    category: "SISTEMA",
+    simple: "Era el organismo rector supervisor bajo la derogada Ley N° 30225. Con la Ley N° 32069 se transformó en el OECE.",
+    trap: "Con la nueva Ley N° 32069 ya no se llama OSCE sino OECE."
+  },
+  {
+    sigla: "SICAN",
+    full: "Sistema de Certificación de Compradores Públicos (Evaluación Oficial OECE)",
+    category: "SISTEMA",
+    simple: "Plataforma y examen oficial mediante el cual el OECE evalúa y certifica por niveles (Básico, Intermedio y Avanzado) a quienes trabajan o desean trabajar en compras del Estado.",
+    trap: "El simulacro estricto replica la estructura oficial SICAN: 72 preguntas en 120 minutos sin ayudas."
+  },
+  {
+    sigla: "PLADICOP",
+    full: "Plataforma Digital para las Contrataciones Públicas",
+    category: "SISTEMA",
+    simple: "Es el gran portal digital integrado creado por la Ley N° 32069 que reúne en un solo ecosistema al SEACE, al RNP, catálogos electrónicos y demás herramientas de compra pública.",
+    trap: "No reemplaza al SEACE eliminándolo: lo integra junto con el RNP dentro de una plataforma digital única."
+  },
+  {
+    sigla: "SEACE",
+    full: "Sistema Electrónico de Contrataciones del Estado",
+    category: "SISTEMA",
+    simple: "Es el sistema oficial donde las entidades publican convocatorias, bases, consultas, propuestas, adjudicaciones y contratos para garantizar transparencia.",
+    trap: "Todos los actos del procedimiento deben registrarse y notificarse electrónicamente en el SEACE / PLADICOP."
+  },
+  {
+    sigla: "RNP",
+    full: "Registro Nacional de Proveedores",
+    category: "SISTEMA",
+    simple: "Es la inscripción obligatoria administrada por el OECE que habilita a personas naturales o jurídicas para vender bienes, prestar servicios o ejecutar obras al Estado.",
+    trap: "Tener RNP vigente es requisito para ser participante/postor (salvo las excepciones expresas de ley, como montos menores o casos específicos previstos en el reglamento)."
+  },
+  {
+    sigla: "DGA",
+    full: "Dirección General de Abastecimiento (del MEF)",
+    category: "SISTEMA",
+    simple: "Es el ente rector del Sistema Nacional de Abastecimiento (SNA) dentro del Ministerio de Economía y Finanzas. Dicta lineamientos de programación multianual, bienes y cadena de abastecimiento.",
+    trap: "No confundir: la DGA (MEF) es el ente rector de todo el Abastecimiento Público; el OECE es el organismo especializado en contrataciones."
+  },
+  {
+    sigla: "MEF",
+    full: "Ministerio de Economía y Finanzas",
+    category: "SISTEMA",
+    simple: "Ministerio rector de la política fiscal, presupuesto público, endeudamiento y del Sistema Nacional de Abastecimiento (a través de la DGA). Además fija anualmente el valor de la UIT.",
+    trap: "El OECE es un organismo técnico especializado adscrito al MEF."
+  },
+  {
+    sigla: "AGA",
+    full: "Autoridad de la Gestión Administrativa",
+    category: "ORGANOS",
+    simple: "Es la máxima autoridad administrativa de la Entidad Pública (por ejemplo, Gerente General, Gerente Municipal o Director de Administración). En la Ley N° 32069 asume varias aprobaciones de gestión interna.",
+    trap: "Distinción clave en Ley 32069: no todo lo aprueba el Titular de la Entidad (autoridad política); la gestión administrativa ordinaria recae en la AGA, salvo facultades indelegables del Titular."
+  },
+  {
+    sigla: "DEC",
+    full: "Dependencia Encargada de las Contrataciones (antes OEC)",
+    category: "ORGANOS",
+    simple: "Es la oficina de Logística o Abastecimiento de la Entidad. Prepara la estrategia de contratación, realiza indagación de mercado, gestiona contrataciones directas/menores y administra el contrato.",
+    trap: "En la Ley 30225 se llamaba 'OEC'. En la Ley 32069 su nombre oficial es 'DEC' y sus compradores deben estar certificados."
+  },
+  {
+    sigla: "OEC",
+    full: "Órgano Encargado de las Contrataciones (denominación anterior)",
+    category: "ORGANOS",
+    simple: "Era el nombre del área logística bajo la Ley N° 30225. Hoy en la Ley N° 32069 equivale a la DEC (Dependencia Encargada de las Contrataciones).",
+    trap: "Si ves 'OEC' y 'DEC' en la misma pregunta de actualización normativa, recuerda que 'DEC' es el término vigente de la Ley N° 32069."
+  },
+  {
+    sigla: "ATE",
+    full: "Área Técnica Estratégica",
+    category: "ORGANOS",
+    simple: "Unidad orgánica con conocimiento técnico altamente especializado dentro de la Entidad que puede asumir la formulación o evaluación de requerimientos complejos en lugar de un área usuaria común.",
+    trap: "Aparece en la Ley 32069 como apoyo especializado junto al Área Usuaria para asegurar especificaciones técnicas de calidad."
+  },
+  {
+    sigla: "TCP",
+    full: "Tribunal de Contrataciones Públicas",
+    category: "ORGANOS",
+    simple: "Es el órgano colegiado del OECE que funciona como última instancia administrativa para resolver apelaciones de alta cuantía y es el ÚNICO competente para sancionar a proveedores (PAS).",
+    trap: "Ni la DEC, ni el Comité, ni la AGA, ni el Titular de la Entidad pueden inhabilitar o multar administrativamente a un proveedor: SOLO el TCP sanciona."
+  },
+  {
+    sigla: "CGR",
+    full: "Contraloría General de la República",
+    category: "ORGANOS",
+    simple: "Órgano superior del Sistema Nacional de Control que realiza control gubernamental (simultáneo o posterior) sobre el uso de los recursos públicos y emite opinión previa en adicionales mayores al tope legal.",
+    trap: "Ojo con adicionales de obra: hasta el tope ordinario aprueba la Entidad (Titular/AGA según regla), pero cuando supera el límite fijado por ley requiere autorización previa de la CGR antes de ejecutarse y pagarse."
+  },
+  {
+    sigla: "GORE",
+    full: "Gobierno Regional",
+    category: "ORGANOS",
+    simple: "Nivel de gobierno subnacional encargado de la gestión regional (ej. GORE Cusco, GORE Piura). Se sujeta íntegramente a la Ley N° 32069 en sus contrataciones.",
+    trap: "Las obras, bienes y servicios de un GORE usan exactamente los mismos topes de cuantía nacionales que un ministerio o municipio."
+  },
+  {
+    sigla: "UGEL",
+    full: "Unidad de Gestión Educativa Local",
+    category: "ORGANOS",
+    simple: "Entidad operativa descentralizada del sector Educación a nivel provincial o distrital que contrata bienes, mantenimiento de colegios y servicios administrativos.",
+    trap: "Funciona como Entidad contratante sujeta a los mismos procedimientos y topes de la Ley N° 32069."
+  },
+  {
+    sigla: "LP",
+    full: "Licitación Pública",
+    category: "PROCEDIMIENTOS",
+    simple: "Procedimiento competitivo de mayor cuantía utilizado para contratar bienes y ejecución de obras cuando superan los topes establecidos en la Ley de Presupuesto.",
+    trap: "Regla mnemotécnica infalible: LP = Bienes y Obras. Nunca uses Licitación Pública para Servicios o Consultorías (ahí va Concurso Público)."
+  },
+  {
+    sigla: "CP",
+    full: "Concurso Público",
+    category: "PROCEDIMIENTOS",
+    simple: "Procedimiento competitivo utilizado para contratar servicios en general, consultoría general y consultoría de obras cuando superan los topes legales.",
+    trap: "Regla mnemotécnica: CP = Servicios y Consultorías. Si te preguntan por compra de camionetas o construcción de puente, NO es CP, es LP."
+  },
+  {
+    sigla: "AS",
+    full: "Adjudicación Simplificada (o Modalidad Abreviada)",
+    category: "PROCEDIMIENTOS",
+    simple: "Sigla clásica de la Adjudicación Simplificada (montos intermedios bajo la normativa anterior); en la Ley N° 32069 los procedimientos competitivos toman variantes como Licitación Pública Abreviada y Concurso Público Abreviado.",
+    trap: "En la Ley 32069 presta atención a cuándo el simulacro pregunta por 'Licitación/Concurso Abreviado' frente al antiguo nombre 'AS'."
+  },
+  {
+    sigla: "SIE",
+    full: "Subasta Inversa Electrónica",
+    category: "PROCEDIMIENTOS",
+    simple: "Procedimiento competitivo donde solo compite el precio (gana quien ofrece el menor costo) para adquirir bienes y servicios comunes que ya cuentan con Ficha Técnica aprobada por Perú Compras.",
+    trap: "En la SIE no se evalúa puntaje técnico por calidad adicional ni hay evaluación subjetiva: la Ficha Técnica ya estandarizó la calidad."
+  },
+  {
+    sigla: "CD",
+    full: "Contratación Directa (Procedimiento No Competitivo)",
+    category: "PROCEDIMIENTOS",
+    simple: "Procedimiento excepcional sin competencia abierta, permitido solo por causales taxativas de ley (emergencia, proveedor único, desabastecimiento, arrendamiento de inmueble, defensa del Estado, etc.).",
+    trap: "No exime de actos preparatorios ni de ejecución contractual ni de registro en PLADICOP: solo exonera la fase de selección competitiva."
+  },
+  {
+    sigla: "MDA",
+    full: "Modalidad / Mecanismo Diferenciado de Adquisición",
+    category: "PROCEDIMIENTOS",
+    simple: "Mecanismos especiales introducidos en la Ley N° 32069 para compras que requieren reglas distintas al concurso estándar, como compra pública de innovación, contratos estandarizados o soluciones tecnológicas.",
+    trap: "Están orientados a obtener mayor valor por dinero cuando la solución técnica aún debe definirse o probarse."
+  },
+  {
+    sigla: "JPRD",
+    full: "Junta de Prevención y Resolución de Disputas",
+    category: "CONTRATOS",
+    simple: "Panel de especialistas independiente que acompaña la ejecución del contrato (sobre todo obras) desde el inicio para prevenir conflictos técnicos y emitir decisiones vinculantes rápidas sin paralizar la obra.",
+    trap: "Bajo la Ley N° 32069 reemplazó a la antigua 'JRD' poniendo foco en la prevención antes que en el litigio."
+  },
+  {
+    sigla: "PAS",
+    full: "Procedimiento Administrativo Sancionador",
+    category: "CONTRATOS",
+    simple: "Proceso seguido ante el Tribunal de Contrataciones Públicas (TCP) cuando un proveedor comete una infracción (presentar documentos falsos, incumplir contrato injustificadamente, no perfeccionar contrato, etc.).",
+    trap: "Plazos clave que siempre vienen en casuística: 10 días hábiles para descargos del proveedor y hasta 4 meses de fase instructiva."
+  },
+  {
+    sigla: "TDR",
+    full: "Términos de Referencia",
+    category: "CONTRATOS",
+    simple: "Documento elaborado por el Área Usuaria donde describe con claridad qué necesita, cómo debe hacerse, plazos y entregables cuando se contratan SERVICIOS o CONSULTORÍAS.",
+    trap: "No confundir: Servicios y Consultorías usan TDR; los Bienes usan EETT (Especificaciones Técnicas); las Obras usan Expediente Técnico."
+  },
+  {
+    sigla: "EETT",
+    full: "Especificaciones Técnicas",
+    category: "CONTRATOS",
+    simple: "Documento técnico donde el Área Usuaria detalla las características físicas, funcionales, normas técnicas y condiciones cuando va a comprar BIENES.",
+    trap: "Si compras computadoras o medicamentos, el documento del requerimiento se llama EETT (no TDR)."
+  },
+  {
+    sigla: "PAC",
+    full: "Plan Anual de Contrataciones",
+    category: "CONTRATOS",
+    simple: "Instrumento de gestión logística donde se programan y consolidan las contrataciones previstas para el año fiscal en función al presupuesto asignado.",
+    trap: "Se vincula directamente con el Cuadro Multianual de Necesidades (CMN) y el Presupuesto Institucional de Apertura (PIA)."
+  },
+  {
+    sigla: "PIA",
+    full: "Presupuesto Institucional de Apertura",
+    category: "CONTRATOS",
+    simple: "Presupuesto inicial aprobado para una entidad pública al comienzo de cada año fiscal (1 de enero). Es la base financiera sobre la cual se consolidan las compras.",
+    trap: "Sin respaldo presupuestal (certificación o previsión presupuestal según corresponda al año) no se puede convocar ni comprometer gasto."
+  },
+  {
+    sigla: "CMN",
+    full: "Cuadro Multianual de Necesidades",
+    category: "CONTRATOS",
+    simple: "Documento del Sistema Nacional de Abastecimiento donde cada área usuaria proyecta los bienes, servicios y obras que necesitará por un horizonte mínimo de 3 años fiscales.",
+    trap: "La programación de compras nace del CMN articulado con el POI (Plan Operativo Institucional), antes de aprobar el presupuesto."
+  },
+  {
+    sigla: "UIT",
+    full: "Unidad Impositiva Tributaria",
+    category: "ECONOMIA",
+    simple: "Valor oficial de referencia en soles que aprueba cada año el MEF. Sirve para calcular multas, topes de contratación menor y umbrales legales.",
+    trap: "Las contrataciones cuyos montos sean iguales o menores a 8 UIT siguen régimen de contratos menores (excluidos de procedimiento competitivo clásico, pero sujetos a supervisión y registro)."
+  },
+  {
+    sigla: "MYPE",
+    full: "Micro y Pequeña Empresa",
+    aliases: ["MYPES"],
+    category: "ECONOMIA",
+    simple: "Unidades económicas con beneficios legales especiales en compras públicas (como retención del 10% en lugar de carta fianza de fiel cumplimiento o bonificaciones permitidas por ley).",
+    trap: "Para gozar de beneficios de MYPE (como retención del 10% en garantía), la empresa debe acreditar su inscripción en el REMYPE."
+  },
+  {
+    sigla: "REMYPE",
+    full: "Registro Nacional de la Micro y Pequeña Empresa",
+    category: "ECONOMIA",
+    simple: "Padrón oficial administrado por el Ministerio de Trabajo donde una empresa debe estar inscrita para acreditar legalmente su condición de MYPE ante las Entidades.",
+    trap: "No basta declarar 'soy MYPE': sin constancia vigente en REMYPE no proceden los beneficios de retención o preferencia."
+  },
+  {
+    sigla: "RMV",
+    full: "Remuneración Mínima Vital",
+    category: "ECONOMIA",
+    simple: "Sueldo mínimo legal vigente en el Perú. Si el Estado incrementa la RMV durante la ejecución de un contrato con mano de obra (ej. limpieza o vigilancia), obliga a reajustar la estructura de costos.",
+    trap: "Pregunta clásica de examen: el aumento legal de la RMV es un hecho sobreviniente no imputable que sí habilita modificar el precio del contrato."
+  },
+  {
+    sigla: "IGV",
+    full: "Impuesto General a las Ventas (18%)",
+    category: "ECONOMIA",
+    simple: "Impuesto indirecto del 18% incluido normalmente en el valor de los bienes, servicios y obras en el Perú (salvo zonas con exoneración de la Ley de Amazonía o conceptos inafectos).",
+    trap: "Revisa siempre si la cuantía o penalidad del problema incluye IGV o si las bases indican exoneración (Ley de Promoción de la Inversión en la Amazonía)."
+  },
+  {
+    sigla: "B/S",
+    full: "Bienes y Servicios",
+    category: "ECONOMIA",
+    simple: "Abreviatura muy común en cuadros comparativos y topes presupuestales para agrupar adquisiciones de bienes y prestación de servicios distintos a obras.",
+    trap: "A pesar de abreviarse juntos como 'B/S', recuerda que Bienes altos van por Licitación Pública (LP) y Servicios van por Concurso Público (CP)."
+  },
+  {
+    sigla: "INDECI",
+    full: "Instituto Nacional de Defensa Civil",
+    category: "ECONOMIA",
+    simple: "Organismo encargado de coordinar la preparación, respuesta y rehabilitación ante emergencias y desastres (sismos, lluvias, huaicos).",
+    trap: "Sus informes o declaratorias de emergencia sustentan contrataciones directas por situación de emergencia."
+  },
+  {
+    sigla: "CENEPRED",
+    full: "Centro Nacional de Estimación, Prevención y Reducción del Riesgo de Desastres",
+    category: "ECONOMIA",
+    simple: "Organismo técnico encargado de evaluar y prevenir riesgos de desastres antes de que ocurran (gestión prospectiva y correctiva del riesgo).",
+    trap: "Diferencia frecuente: CENEPRED actúa en prevención/reducción de riesgo ANTES del desastre; INDECI actúa en respuesta/emergencia CUANDO ocurre."
+  }
+];
