@@ -12,6 +12,19 @@
     notes: {}, // { [qid]: 'Mi apunte personal' }
     examHistory: [], // [{ id, date, mode, total, correct, scorePct, levelAchieved, durationSec }]
     topesLabScore: { solved: 0, correct: 0 },
+    montosStats: {
+      solved: 0,
+      correct: 0,
+      bestStreak: 0,
+      byCategory: {
+        BIENES: { solved: 0, correct: 0 },
+        SERVICIOS: { solved: 0, correct: 0 },
+        OBRAS: { solved: 0, correct: 0 },
+        DOCS_PAGOS: { solved: 0, correct: 0 },
+        SECUENCIA: { solved: 0, correct: 0 }
+      }
+    },
+    montosHistory: [], // [{ id, date, modeLabel, uitYear, total, correct, scorePct }]
     trainerFilter: {
       module: 'ALL',
       status: 'ALL',
@@ -30,6 +43,21 @@
   let activeExam = null;
   let examTimerInterval = null;
 
+  function mergeMontosStats(parsedStats) {
+    const base = JSON.parse(JSON.stringify(defaultState.montosStats));
+    if (!parsedStats || typeof parsedStats !== 'object') return base;
+    const merged = Object.assign({}, base, parsedStats);
+    merged.byCategory = Object.assign({}, base.byCategory);
+    if (parsedStats.byCategory && typeof parsedStats.byCategory === 'object') {
+      Object.keys(base.byCategory).forEach(k => {
+        if (parsedStats.byCategory[k]) {
+          merged.byCategory[k] = Object.assign({}, base.byCategory[k], parsedStats.byCategory[k]);
+        }
+      });
+    }
+    return merged;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -40,7 +68,9 @@
         parsed.darkForcedV2 = true;
       }
       return Object.assign({}, defaultState, parsed, {
-        trainerFilter: Object.assign({}, defaultState.trainerFilter, parsed.trainerFilter || {})
+        trainerFilter: Object.assign({}, defaultState.trainerFilter, parsed.trainerFilter || {}),
+        montosStats: mergeMontosStats(parsed.montosStats),
+        montosHistory: Array.isArray(parsed.montosHistory) ? parsed.montosHistory : []
       });
     } catch (e) {
       return JSON.parse(JSON.stringify(defaultState));
@@ -54,6 +84,20 @@
       console.error('Error guardando estado:', e);
     }
     updateSidebarMetrics();
+  }
+
+  function recordTopesStat(categoryKey, isCorrect, currentStreak) {
+    state.montosStats = mergeMontosStats(state.montosStats);
+    state.montosStats.solved++;
+    if (isCorrect) state.montosStats.correct++;
+    if (typeof currentStreak === 'number' && currentStreak > (state.montosStats.bestStreak || 0)) {
+      state.montosStats.bestStreak = currentStreak;
+    }
+    if (categoryKey && state.montosStats.byCategory[categoryKey]) {
+      state.montosStats.byCategory[categoryKey].solved++;
+      if (isCorrect) state.montosStats.byCategory[categoryKey].correct++;
+    }
+    saveState();
   }
 
   function getLevelThreshold(level) {
@@ -562,11 +606,18 @@
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="btn btn-outline btn-sm" onclick="exportProgressCode()">
-            📲 Copiar Progreso para mi Celular
+            📲 Copiar Código
           </button>
           <button class="btn btn-outline btn-sm" onclick="importProgressCode()">
-            📥 Pegar Progreso desde otro dispositivo
+            📥 Pegar Código
           </button>
+          <button class="btn btn-outline btn-sm" onclick="exportProgressFile()" title="Descarga un archivo .json ligero para enviártelo por WhatsApp entre PC y celular">
+            💾 Descargar Respaldo .json
+          </button>
+          <button class="btn btn-outline btn-sm" onclick="triggerImportProgressFile()" title="Carga tu archivo .json guardado">
+            📂 Cargar .json
+          </button>
+          <input type="file" id="importJsonFileInput" accept=".json,application/json" style="display:none" onchange="importProgressFile(this)" />
         </div>
       </div>
 
@@ -2283,6 +2334,79 @@
           </div>
         `}
       </div>
+
+      ${(() => {
+        const mStats = mergeMontosStats(state.montosStats);
+        const mHist = Array.isArray(state.montosHistory) ? state.montosHistory : [];
+        const cats = [
+          { key: 'BIENES', label: '📦 Topes Bienes', color: '#38bdf8' },
+          { key: 'SERVICIOS', label: '🛠️ Topes Servicios', color: '#10b981' },
+          { key: 'OBRAS', label: '🏗️ Obras vs. Consultoría', color: '#a78bfa' },
+          { key: 'DOCS_PAGOS', label: '📄 Documentos y Pagos', color: '#f59e0b' },
+          { key: 'SECUENCIA', label: '🗓️ Secuencia y Fechas', color: '#ec4899' }
+        ];
+        const mPct = mStats.solved > 0 ? Math.round((mStats.correct / mStats.solved) * 100) : 0;
+
+        return `
+          <div class="no-print" style="margin-top:32px;">
+            <div class="section-header" style="margin-bottom:14px;">
+              <div>
+                <h3 class="section-title">💰 Dominio Permanente: Montos, Obras, Documentos y Secuencia</h3>
+                <p style="font-size:0.85rem; color:var(--text-secondary);">Acumulado guardado automáticamente: <strong>${mStats.correct}/${mStats.solved} aciertos (${mPct}%)</strong> · Mejor racha: <strong>🔥 ${mStats.bestStreak}</strong></p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" onclick="exportProgressFile()">💾 Descargar .json</button>
+                <button class="btn btn-outline btn-sm" onclick="triggerImportProgressFile()">📂 Cargar .json</button>
+                <button class="btn btn-gold btn-sm" onclick="openMontosSimulacro()">🎯 Practicar Montos →</button>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px; margin-bottom:18px;">
+              ${cats.map(c => {
+                const st = mStats.byCategory[c.key] || { solved: 0, correct: 0 };
+                const cp = st.solved > 0 ? Math.round((st.correct / st.solved) * 100) : 0;
+                return `
+                  <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-top:3px solid ${c.color}; border-radius:10px; padding:12px;">
+                    <div style="font-size:0.78rem; font-weight:800; color:${c.color};">${c.label}</div>
+                    <div style="font-size:1.15rem; font-weight:900; margin:4px 0;">${cp}%</div>
+                    <div style="font-size:0.78rem; color:var(--text-secondary);">${st.correct} / ${st.solved} aciertos</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+
+            ${mHist.length > 0 ? `
+              <h4 style="margin-bottom:10px;">📋 Simulacros Evaluados de Montos Guardados (${mHist.length})</h4>
+              <div style="overflow-x:auto;">
+                <table class="cheatsheet-table">
+                  <thead>
+                    <tr>
+                      <th>Código</th>
+                      <th>Fecha</th>
+                      <th>Enfoque</th>
+                      <th>UIT</th>
+                      <th>Resultado</th>
+                      <th>Nota (%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${mHist.map(mh => `
+                      <tr>
+                        <td style="font-family:monospace; font-weight:700;">${escapeHtml(mh.id)}</td>
+                        <td>${escapeHtml(mh.date)}</td>
+                        <td>${escapeHtml(mh.modeLabel)}</td>
+                        <td>${escapeHtml(mh.uitYear)}</td>
+                        <td><strong>${mh.correct} / ${mh.total}</strong></td>
+                        <td style="font-weight:800; color:${mh.scorePct >= 70 ? 'var(--success)' : (mh.scorePct >= 58 ? '#fbbf24' : 'var(--danger)')}">${mh.scorePct}%</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      })()}
     `;
   }
 
@@ -2410,7 +2534,11 @@
     try {
       const parsed = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
       if (parsed && typeof parsed === 'object') {
-        state = Object.assign({}, defaultState, parsed);
+        state = Object.assign({}, defaultState, parsed, {
+          trainerFilter: Object.assign({}, defaultState.trainerFilter, parsed.trainerFilter || {}),
+          montosStats: mergeMontosStats(parsed.montosStats),
+          montosHistory: Array.isArray(parsed.montosHistory) ? parsed.montosHistory : []
+        });
         saveState();
         renderDashboard();
         alert('🎉 ¡Progreso sincronizado con éxito!');
@@ -2418,6 +2546,67 @@
     } catch (e) {
       alert('❌ El código ingresado no es válido.');
     }
+  };
+
+  window.exportProgressFile = function () {
+    try {
+      const payload = JSON.stringify(state, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const d = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `progreso_oece_${d}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      alert('No se pudo generar el archivo de respaldo.');
+    }
+  };
+
+  window.triggerImportProgressFile = function () {
+    const inp = document.getElementById('importJsonFileInput');
+    if (inp) {
+      inp.value = '';
+      inp.click();
+    } else {
+      const dynamicInp = document.createElement('input');
+      dynamicInp.type = 'file';
+      dynamicInp.accept = '.json,application/json';
+      dynamicInp.onchange = function () { window.importProgressFile(dynamicInp); };
+      dynamicInp.click();
+    }
+  };
+
+  window.importProgressFile = function (inputEl) {
+    const file = inputEl && inputEl.files && inputEl.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function (evt) {
+      try {
+        const parsed = JSON.parse(String(evt.target.result || ''));
+        if (!parsed || typeof parsed !== 'object' || (!('answered' in parsed) && !('modulesCompleted' in parsed))) {
+          alert('❌ El archivo seleccionado no corresponde a un respaldo válido del Simulador OECE.');
+          return;
+        }
+        state = Object.assign({}, defaultState, parsed, {
+          trainerFilter: Object.assign({}, defaultState.trainerFilter, parsed.trainerFilter || {}),
+          montosStats: mergeMontosStats(parsed.montosStats),
+          montosHistory: Array.isArray(parsed.montosHistory) ? parsed.montosHistory : []
+        });
+        document.documentElement.setAttribute('data-theme', state.theme || 'dark');
+        updateThemeButtonLabel();
+        saveState();
+        renderDashboard();
+        renderCertificate();
+        alert('🎉 ¡Archivo de progreso restaurado correctamente!');
+      } catch (err) {
+        alert('❌ Error leyendo el archivo .json.');
+      }
+    };
+    reader.readAsText(file);
   };
 
   // Keyboard shortcuts in Trainer and Simulator
@@ -3760,12 +3949,22 @@
 
   function resolveMontosProc(obj, monto, cfg, specialFlag) {
     const isServ = obj === 'SERVICIOS' || obj === 'CONSULTORIA';
+    const isObra = obj === 'OBRAS';
+    const limitOrd = isObra ? 5000000 : cfg.ordBs;
+    const limitOrdStr = isObra ? '5,000,000' : cfg.ordBsStr;
     const apelOrg = monto <= cfg.fiftyUit
       ? `Entidad Contratante (AGA, por ser ≤ 50 UIT = S/ ${cfg.fiftyUitStr})`
       : `Tribunal de Contrataciones Públicas - TCP (por superar 50 UIT = S/ ${cfg.fiftyUitStr})`;
-    const retNote = monto <= 480000
-      ? 'Retención 10% (Art. 114): SÍ procede para cualquier empresa (≤ S/ 480,000) y para MYPE sin tope.'
-      : 'Retención 10% (Art. 114): NO procede para empresas No-MYPE (> S/ 480,000); solo las MYPE acreditadas en REMYPE pueden solicitarla sin tope.';
+    const retCap = isObra ? 5000000 : 480000;
+    const retCapStr = isObra ? '5,000,000' : '480,000';
+    const retNote = monto <= retCap
+      ? `Retención 10% (Art. 114): SÍ procede en ${isObra ? 'Obras' : 'B/S'} (≤ S/ ${retCapStr}) y para MYPE sin tope.`
+      : `Retención 10% (Art. 114): NO procede para empresas No-MYPE (> S/ ${retCapStr}); solo MYPE en REMYPE puede pedirla sin tope.`;
+    const supNote = isObra
+      ? (monto >= 4300000
+        ? ' Supervisor externo OBLIGATORIO (≥ S/ 4,300,000).'
+        : ' Permite Inspector de obra interno o Supervisor (< S/ 4,300,000).')
+      : '';
 
     if (monto <= cfg.eightUit) {
       return {
@@ -3788,7 +3987,7 @@
       };
     }
 
-    if (specialFlag === 'INMEDIATO_CP' && obj !== 'CONSULTORIA' && monto <= cfg.cpMax) {
+    if (specialFlag === 'INMEDIATO_CP' && !isObra && obj !== 'CONSULTORIA' && monto <= cfg.cpMax) {
       return {
         proc: 'Comparación de Precios',
         rangeText: `> 8 UIT (> S/ ${cfg.eightUitStr}) hasta S/ ${cfg.cpMaxStr} (disponibilidad inmediata ≤ 5 días hábiles)`,
@@ -3798,23 +3997,23 @@
       };
     }
 
-    if (monto < cfg.ordBs) {
+    if (monto < limitOrd) {
       const procName = isServ ? 'Concurso Público Abreviado' : 'Licitación Pública Abreviada';
       return {
         proc: procName,
-        rangeText: `> 8 UIT (> S/ ${cfg.eightUitStr}) y menor a S/ ${cfg.ordBsStr}`,
+        rangeText: `> 8 UIT (> S/ ${cfg.eightUitStr}) y menor a S/ ${limitOrdStr}`,
         appealDays: '5 días hábiles desde notificación en PLADICOP',
         apelOrg,
-        retNote
+        retNote: retNote + supNote
       };
     }
 
     return {
       proc: isServ ? 'Concurso Público (Ordinario)' : 'Licitación Pública (Ordinaria)',
-      rangeText: `Igual o mayor a S/ ${cfg.ordBsStr} (≥ S/ ${cfg.ordBsStr})`,
+      rangeText: `Igual o mayor a S/ ${limitOrdStr} (≥ S/ ${limitOrdStr})${isObra && monto >= 79000000 ? ' — sujeto a Precalificación ≥ S/ 79M' : ''}`,
       appealDays: '8 días hábiles desde notificación en PLADICOP',
       apelOrg,
-      retNote
+      retNote: retNote + supNote
     };
   }
 
@@ -4123,6 +4322,104 @@
         ],
         ruleSummary: `≤ S/ ${cStr} inmediato: Bien/Servicio estándar → Comparación de Precios | Consultoría → Concurso Público Abreviado.`,
         appealNote: `En ambos casos apelas en 5 días hábiles ante la Entidad (AGA, porque S/ 85,000 ≤ 50 UIT).`
+      },
+      {
+        id: 'O_LP_ABREV',
+        objKind: 'OBRAS',
+        qKind: 'RANGES',
+        badge: '🏗️ RANGO EXACTO · EJECUCIÓN DE OBRAS',
+        prompt: `En EJECUCIÓN DE OBRAS (régimen UIT S/ ${uStr}), ¿de qué monto a qué monto corresponde una Licitación Pública Abreviada de Obra?`,
+        correct: `Mayor a 8 UIT (> S/ ${eStr}) y menor a S/ 5,000,000`,
+        options: [
+          { text: `Mayor a 8 UIT (> S/ ${eStr}) y menor a S/ 5,000,000`, why: `¡Exacto! En Ejecución de Obras el techo abreviado no es S/ 485,000 sino hasta menos de S/ 5,000,000.` },
+          { text: `Mayor a 8 UIT (> S/ ${eStr}) y menor a S/ 485,000`, why: `¡Trampa clásica! S/ 485,000 aplica a Bienes, Servicios y Consultorías de Obra, pero en Ejecución Física de Obra sube hasta < S/ 5,000,000.` },
+          { text: `Desde S/ 5,000,000 hasta S/ 79,000,000`, why: `Incorrecto: desde S/ 5,000,000 en adelante ya corresponde Licitación Pública Ordinaria de Obra.` },
+          { text: `Hasta S/ ${eStr} (≤ 8 UIT)`, why: `Incorrecto: hasta S/ ${eStr} es Contrato Menor.` }
+        ],
+        ruleSummary: `Ejecución de Obra > S/ ${eStr} y < S/ 5,000,000 = Licitación Pública Abreviada.`,
+        appealNote: `Apelación: 5 días hábiles · Por superar 50 UIT (> S/ ${fStr}) casi todas las obras abreviadas van ante el TCP.`
+      },
+      {
+        id: 'O_LP_ORD',
+        objKind: 'OBRAS',
+        qKind: 'RANGES',
+        badge: '🏗️ RANGO EXACTO · OBRA ORDINARIA Y PRECALIFICACIÓN',
+        prompt: `¿Desde qué monto se convoca una Licitación Pública Ordinaria en EJECUCIÓN DE OBRAS, y qué ocurre desde S/ 79,000,000?`,
+        correct: `LP Ordinaria desde ≥ S/ 5,000,000 (y desde S/ 79,000,000 requiere modalidad con Precalificación)`,
+        options: [
+          { text: `LP Ordinaria desde ≥ S/ 5,000,000 (y desde S/ 79,000,000 requiere modalidad con Precalificación)`, why: `¡Correcto! Art. 14 de la Ley de Presupuesto: ejecución de obra ≥ S/ 5,000,000 es LP Ordinaria (y megaobras ≥ S/ 79M exigen Precalificación).` },
+          { text: `Desde ≥ S/ 485,000 igual que los bienes`, why: `Incorrecto: el umbral de S/ 485,000 es para Bienes/Servicios/Consultorías, NO para Ejecución Física de Obras.` },
+          { text: `Desde ≥ S/ 4,300,000`, why: `¡Trampa sutil! S/ 4,300,000 es el tope desde donde es OBLIGATORIO contratar Supervisor de Obra externo, mientras la LP Ordinaria empieza en S/ 5,000,000.` },
+          { text: `Mediante Concurso Público Ordinario de Obra`, why: `Incorrecto: la ejecución física de obra siempre va por Licitación Pública, nunca Concurso Público.` }
+        ],
+        ruleSummary: `Ejecución Obra: ≥ S/ 5,000,000 = LP Ordinaria | ≥ S/ 4,300,000 = Supervisor obligatorio | ≥ S/ 79,000,000 = Precalificación.`,
+        appealNote: `En LP Ordinaria de Obra: plazo de apelación = 8 días hábiles ante el TCP del OECE.`
+      },
+      {
+        id: 'O_DUEL_620K',
+        objKind: 'OBRAS',
+        qKind: 'DUEL_OBRAS',
+        amountDisplay: 'S/ 620,000 (Obra física vs. Supervisión / Expediente)',
+        badge: '🆚 DUELO CLÁSICO · OBRA VS. CONSULTORÍA DE OBRA',
+        prompt: `Dos procesos vinculados al mismo puente cuestan S/ 620,000 cada uno: 1) Construcción física del puente (Obra), y 2) Supervisión o Expediente Técnico (Consultoría de Obra). ¿Qué procedimiento toca a cada uno?`,
+        correct: `1) Construcción = Licitación Pública Abreviada (< S/ 5M) | 2) Supervisión/Expediente = Concurso Público Ordinario (≥ S/ 485k)`,
+        options: [
+          { text: `1) Construcción = Licitación Pública Abreviada (< S/ 5M) | 2) Supervisión/Expediente = Concurso Público Ordinario (≥ S/ 485k)`, why: `¡Clave de oro! Aunque ambos cuestan S/ 620,000, la Obra física tiene techo de S/ 5,000,000 (así que S/ 620k es Abreviada, apelas en 5d), mientras la Consultoría de Obra tiene techo de S/ 485,000 (así que S/ 620k ya es Concurso Público Ordinario, apelas en 8d).` },
+          { text: `Ambos son Licitación Pública Abreviada por estar debajo de S/ 5,000,000`, why: `¡Error más común en obras! El expediente técnico y la supervisión NO son ejecución de obra, son Consultoría de Obra y su tope ordinario es S/ 485,000.` },
+          { text: `1) Concurso Público Ordinario | 2) Licitación Pública Ordinaria`, why: `Invertido: la obra física es Licitación y la consultoría es Concurso.` },
+          { text: `Ambos van por Licitación Pública Ordinaria por superar S/ 485,000`, why: `Incorrecto: la obra física recién pasa a Ordinaria en S/ 5,000,000, y la consultoría va por Concurso Público.` }
+        ],
+        ruleSummary: `S/ 620,000: Obra física (< S/ 5M) = LP Abreviada (5d apelar) | Consultoría de Obra (≥ S/ 485k) = CP Ordinario (8d apelar).`,
+        appealNote: `Como ambos superan 50 UIT (S/ ${fStr}), si apelan resuelve el Tribunal (TCP).`
+      },
+      {
+        id: 'O_DUEL_280K',
+        objKind: 'OBRAS',
+        qKind: 'DUEL_OBRAS',
+        amountDisplay: 'S/ 280,000 (Obra menor a 5M vs. Expediente técnico)',
+        badge: '🆚 DUELO · OBRA VS. CONSULTORÍA (< S/ 485,000)',
+        prompt: `Para mejorar una posta médica por S/ 280,000: A) Refacción/ejecución de obra por S/ 280,000 vs. B) Elaboración del expediente técnico por S/ 280,000. ¿Qué corresponde?`,
+        correct: `A) Ejecución de obra = Licitación Pública Abreviada | B) Expediente técnico = Concurso Público Abreviado`,
+        options: [
+          { text: `A) Ejecución de obra = Licitación Pública Abreviada | B) Expediente técnico = Concurso Público Abreviado`, why: `¡Exacto! Por debajo de S/ 485,000 (y encima de 8 UIT), la Obra va por Licitación Pública Abreviada y el Expediente (Consultoría de Obra) va por Concurso Público Abreviado.` },
+          { text: `Ambos se convocan como Concurso Público Abreviado`, why: `Incorrecto: la ejecución física de obra va por Licitación Pública Abreviada, nunca Concurso.` },
+          { text: `A) Contrato Menor | B) Comparación de Precios`, why: `Dos errores: S/ 280,000 supera ampliamente las 8 UIT y las consultorías están excluidas de Comparación de Precios.` },
+          { text: `Ambos van por Licitación Pública Ordinaria`, why: `Incorrecto: ninguno alcanza los umbrales ordinarios (S/ 485k en consultoría ni S/ 5M en obra).` }
+        ],
+        ruleSummary: `S/ 280,000: Ejecución de Obra → LP Abreviada | Expediente Técnico / Supervisión → CP Abreviado.`,
+        appealNote: `En ambos: 5 días hábiles para apelar y resuelve el TCP (por superar 50 UIT = S/ ${fStr}).`
+      },
+      {
+        id: 'O_SUPERVISOR_43M',
+        objKind: 'OBRAS',
+        qKind: 'RANGES',
+        badge: '👷 UMBRAL S/ 4,300,000 · INSPECTOR VS. SUPERVISOR',
+        prompt: `Una municipalidad ejecutará una obra pública por S/ 4,600,000 (menos de S/ 5,000,000 pero más de S/ 4,300,000). ¿Qué procedimiento de obra corresponde y qué exige la ley para su control?`,
+        correct: `Licitación Pública Abreviada de Obra (< S/ 5M), pero con Supervisor externo OBLIGATORIO por ser ≥ S/ 4,300,000`,
+        options: [
+          { text: `Licitación Pública Abreviada de Obra (< S/ 5M), pero con Supervisor externo OBLIGATORIO por ser ≥ S/ 4,300,000`, why: `¡Brillante! Cuidado con mezclar las dos cifras: S/ 5,000,000 define el procedimiento (S/ 4.6M sigue siendo LP Abreviada), pero desde S/ 4,300,000 ya NO basta Inspector interno, exige Supervisor externo.` },
+          { text: `Licitación Pública Ordinaria porque pasó S/ 4,300,000 y puede usar Inspector interno`, why: `Exactamente al revés en ambos puntos: sigue siendo LP Abreviada (< S/ 5M) y ya exige Supervisor obligatorio (≥ S/ 4.3M).` },
+          { text: `Licitación Pública Abreviada y basta un Inspector de la entidad hasta S/ 10,000,000`, why: `Falso: el límite para poder usar Inspector interno es < S/ 4,300,000.` },
+          { text: `Comparación de Precios de Obra`, why: `Inexistente: Comparación de Precios jamás aplica para ejecutar obras.` }
+        ],
+        ruleSummary: `En Obras: < S/ 4.3M = Inspector o Supervisor | ≥ S/ 4.3M = Supervisor obligatorio | < S/ 5M = LP Abreviada | ≥ S/ 5M = LP Ordinaria.`,
+        appealNote: `Además, si la obra dura ≥ 240 días calendario es obligatoria la JPRD.`
+      },
+      {
+        id: 'O_RETENCION_5M',
+        objKind: 'OBRAS',
+        qKind: 'RANGES',
+        badge: '🛡️ RETENCIÓN 10% EN OBRAS (ART. 114)',
+        prompt: `En Ejecución de Obras (Art. 114 D.S. N° 009-2025-EF), ¿hasta qué monto puede acogerse una empresa No-MYPE a la retención del 10% como garantía de fiel cumplimiento (y qué pasa si es MYPE)?`,
+        correct: `Hasta S/ 5,000,000 para No-MYPE; si el contratista es MYPE en REMYPE aplica sin tope de monto`,
+        options: [
+          { text: `Hasta S/ 5,000,000 para No-MYPE; si el contratista es MYPE en REMYPE aplica sin tope de monto`, why: `¡Exacto! En Bienes y Servicios el tope No-MYPE es ≤ S/ 480,000, pero en Obras sube a ≤ S/ 5,000,000 (y para MYPE acreditada no tiene límite).` },
+          { text: `Hasta S/ 480,000 igual que Bienes y Servicios`, why: `Incorrecto: S/ 480,000 es solo para Bienes y Servicios; en Obras el tope No-MYPE es ≤ S/ 5,000,000.` },
+          { text: `Prohibida la retención de pagos en todo contrato de obra pública`, why: `Falso: el Art. 114 permite expresamente la retención del 10% en obras.` },
+          { text: `Solo para contratos ≤ 8 UIT`, why: `Falso: los contratos ≤ 8 UIT no exigen garantía de fiel cumplimiento.` }
+        ],
+        ruleSummary: `Retención 10% (Art. 114): Obras No-MYPE ≤ S/ 5,000,000 | B/S No-MYPE ≤ S/ 480,000 | MYPE sin tope.`,
+        appealNote: `La retención se descuenta de forma prorrateada durante la primera mitad de los pagos del contrato.`
       }
     ];
 
@@ -4155,14 +4452,25 @@
       { obj: 'SERVICIOS', flag: 'NORMAL', amount: 482000, item: 'servicio de soporte TI y mesa de ayuda anual (justo debajo de S/ 485,000)' },
       { obj: 'SERVICIOS', flag: 'NORMAL', amount: 485000, item: 'servicio integral de mensajería y courier nacional (monto exacto S/ 485,000)' },
       { obj: 'CONSULTORIA', flag: 'NORMAL', amount: pickRand([560000, 840000]), item: 'consultoría para la elaboración de expediente técnico y supervisión de obra' },
-      { obj: 'SERVICIOS', flag: 'FICHA_SIE', amount: pickRand([125000, 280000]), item: 'contratación de póliza SOAT que cuenta con Ficha Técnica común aprobada por Perú Compras' }
+      { obj: 'SERVICIOS', flag: 'FICHA_SIE', amount: pickRand([125000, 280000]), item: 'contratación de póliza SOAT que cuenta con Ficha Técnica común aprobada por Perú Compras' },
+      // OBRAS Y CONSULTORÍAS DE OBRA
+      { obj: 'OBRAS', flag: 'NORMAL', amount: pickRand([28000, 39000]), item: 'ejecución de obra menor de mantenimiento vial (≤ 8 UIT)' },
+      { obj: 'OBRAS', flag: 'NORMAL', amount: pickRand([1800000, 3200000]), item: 'ejecución física de pavimentación urbana (< S/ 4,300,000)' },
+      { obj: 'OBRAS', flag: 'NORMAL', amount: pickRand([4450000, 4850000]), item: 'construcción de colegio público (≥ S/ 4,300,000 y < S/ 5,000,000)' },
+      { obj: 'OBRAS', flag: 'NORMAL', amount: 5000000, item: 'ejecución de obra de agua y saneamiento (frontera exacta S/ 5,000,000)' },
+      { obj: 'OBRAS', flag: 'NORMAL', amount: pickRand([6400000, 9200000]), item: 'construcción de carretera regional (> S/ 5,000,000)' },
+      { obj: 'CONSULTORIA', flag: 'NORMAL', amount: pickRand([190000, 360000]), item: 'consultoría para elaborar expediente técnico de obra (< S/ 485,000)' },
+      { obj: 'CONSULTORIA', flag: 'NORMAL', amount: pickRand([510000, 740000]), item: 'consultoría para supervisión externa de obra (≥ S/ 485,000)' }
     ];
 
     const dynamicQuestions = dynamicCaseSpecs.map((spec, i) => {
       const res = resolveMontosProc(spec.obj, spec.amount, cfg, spec.flag);
       const isServSide = spec.obj === 'SERVICIOS' || spec.obj === 'CONSULTORIA';
+      const isObraSide = spec.obj === 'OBRAS';
+      const limitOrd = isObraSide ? 5000000 : cfg.ordBs;
+      const limitOrdStr = isObraSide ? '5,000,000' : oStr;
       const amtStr = formatSolesNum(spec.amount);
-      const objLabel = spec.obj === 'BIENES' ? 'BIENES' : (spec.obj === 'CONSULTORIA' ? 'CONSULTORÍA' : 'SERVICIOS');
+      const objLabel = isObraSide ? 'OBRA' : (spec.obj === 'CONSULTORIA' ? 'CONSULTORÍA DE OBRA' : (spec.obj === 'BIENES' ? 'BIENES' : 'SERVICIOS'));
 
       // Construye 4 opciones específicas y explicaciones sencillas adaptadas al monto exacto
       const candidateOptions = [
@@ -4175,13 +4483,13 @@
         {
           text: 'Licitación Pública Abreviada',
           why: res.proc === 'Licitación Pública Abreviada'
-            ? `¡Correcto! Es una compra de BIENES de ${amtStr} (> S/ ${eStr} y < S/ ${oStr})${spec.flag === 'NO_CP_ESPECIAL' ? ' que NO califica a Comparación de Precios porque no es entrega estándar en ≤ 5 días hábiles' : ''}.`
+            ? `¡Correcto! Es ${isObraSide ? 'EJECUCIÓN DE OBRA' : 'compra de BIENES'} de ${amtStr} (> S/ ${eStr} y < S/ ${limitOrdStr})${spec.flag === 'NO_CP_ESPECIAL' ? ' que NO califica a Comparación de Precios porque no es entrega estándar en ≤ 5 días hábiles' : ''}.`
             : (isServSide
-              ? `¡Trampa de objeto! Licitación Pública Abreviada aplica SOLO a Bienes (u Obras); para ${objLabel} nunca se convoca Licitación.`
+              ? `¡Trampa de objeto! Licitación Pública Abreviada aplica SOLO a Bienes u Obras; para ${objLabel} nunca se convoca Licitación.`
               : (spec.amount <= cfg.eightUit
                 ? `No aplica porque ${amtStr} no supera las 8 UIT (S/ ${eStr}).`
-                : (spec.amount >= cfg.ordBs
-                  ? `No es Abreviada porque ${amtStr} es igual o mayor a S/ ${oStr}, así que ya corresponde Licitación Pública Ordinaria.`
+                : (spec.amount >= limitOrd
+                  ? `No es Abreviada porque ${amtStr} es igual o mayor a S/ ${limitOrdStr}, así que ya corresponde Licitación Pública Ordinaria.`
                   : (spec.flag === 'INMEDIATO_CP'
                     ? `Al ser bien estándar disponible con entrega en ≤ 5 días hábiles y ≤ S/ ${cStr}, corresponde Comparación de Precios por menor precio.`
                     : `Al contar con Ficha Técnica común aprobada por Perú Compras (> 8 UIT), corresponde Subasta Inversa Electrónica (SIE).`))))
@@ -4189,19 +4497,19 @@
         {
           text: 'Licitación Pública (Ordinaria)',
           why: res.proc === 'Licitación Pública (Ordinaria)'
-            ? `¡Correcto! Es una compra de BIENES de ${amtStr}, que es igual o mayor a S/ ${oStr} (límite donde inicia la Licitación Pública Ordinaria).`
+            ? `¡Correcto! Es ${isObraSide ? 'EJECUCIÓN DE OBRA' : 'compra de BIENES'} de ${amtStr}, que es igual o mayor a S/ ${limitOrdStr} (límite donde inicia la Licitación Pública Ordinaria).`
             : (isServSide
-              ? `Incorrecto: Licitación Pública es solo para Bienes (u Obras); en ${objLabel} aplica Concurso Público.`
+              ? `Incorrecto: Licitación Pública es solo para Bienes u Obras; en ${objLabel} aplica Concurso Público.`
               : (spec.flag === 'FICHA_SIE'
                 ? `Aunque supere S/ ${eStr}, al tener Ficha Técnica común de Perú Compras va por Subasta Inversa Electrónica (SIE).`
-                : `No es Ordinaria porque ${amtStr} es menor a S/ ${oStr} (debió quedar por debajo del tope ordinario).`))
+                : `No es Ordinaria porque ${amtStr} es menor a S/ ${limitOrdStr} (${isObraSide ? 'en Obras la Ordinaria recién empieza en S/ 5,000,000' : 'debió quedar por debajo del tope ordinario'}).`))
         },
         {
           text: 'Concurso Público Abreviado',
           why: res.proc === 'Concurso Público Abreviado'
             ? `¡Correcto! Es ${objLabel} por ${amtStr} (> S/ ${eStr} y < S/ ${oStr})${spec.obj === 'CONSULTORIA' ? ' — y al ser consultoría no va a Comparación de Precios' : (spec.flag === 'NO_CP_ESPECIAL' ? ' — y al requerir ejecución continua > 5 días hábiles no cabe Comparación de Precios' : '')}.`
             : (!isServSide
-              ? `¡Trampa de objeto! Concurso Público Abreviado es SOLO para Servicios o Consultorías; para BIENES corresponde Licitación.`
+              ? `¡Trampa de objeto! Concurso Público Abreviado es SOLO para Servicios o Consultorías; para ${objLabel} corresponde Licitación.`
               : (spec.amount <= cfg.eightUit
                 ? `No es Concurso Abreviado porque ${amtStr} no supera las 8 UIT (S/ ${eStr}).`
                 : (spec.amount >= cfg.ordBs
@@ -4215,7 +4523,7 @@
           why: res.proc === 'Concurso Público (Ordinario)'
             ? `¡Correcto! Es ${objLabel} por ${amtStr} (≥ S/ ${oStr}), por lo que corresponde Concurso Público Ordinario.`
             : (!isServSide
-              ? `Incorrecto: Concurso Público aplica a Servicios/Consultorías, nunca a compra de Bienes.`
+              ? `Incorrecto: Concurso Público aplica a Servicios/Consultorías, nunca a ${objLabel}.`
               : (spec.flag === 'FICHA_SIE'
                 ? `Al contar con Ficha Técnica aprobada por Perú Compras, corresponde Subasta Inversa Electrónica (SIE).`
                 : `No corresponde Ordinario porque ${amtStr} no alcanza los S/ ${oStr}.`))
@@ -4224,29 +4532,33 @@
           text: 'Comparación de Precios',
           why: res.proc === 'Comparación de Precios'
             ? `¡Correcto! Cumple las 3 condiciones: supera 8 UIT (S/ ${eStr}), no excede S/ ${cStr} (${amtStr}), y es un bien/servicio estándar con entrega inmediata ≤ 5 días hábiles.`
-            : (spec.obj === 'CONSULTORIA'
-              ? `Incorrecto: las consultorías requieren evaluación técnica y están excluidas de Comparación de Precios.`
-              : (spec.amount > cfg.cpMax
-                ? `No aplica porque ${amtStr} supera el tope máximo de S/ ${cStr} fijado para Comparación de Precios.`
-                : (spec.amount <= cfg.eightUit
-                  ? `No aplica porque ${amtStr} es Contrato Menor (≤ 8 UIT = S/ ${eStr}).`
-                  : (spec.flag === 'FICHA_SIE'
-                    ? `Tiene Ficha Técnica común aprobada: va por Subasta Inversa Electrónica (SIE).`
-                    : `¡Trampa clásica! Aunque cuesta ≤ S/ ${cStr}, NO cumple el requisito de disponibilidad/entrega estándar ≤ 5 días hábiles.`))))
+            : (isObraSide
+              ? `Incorrecto: Comparación de Precios jamás aplica para Ejecución de Obras.`
+              : (spec.obj === 'CONSULTORIA'
+                ? `Incorrecto: las consultorías requieren evaluación técnica y están excluidas de Comparación de Precios.`
+                : (spec.amount > cfg.cpMax
+                  ? `No aplica porque ${amtStr} supera el tope máximo de S/ ${cStr} fijado para Comparación de Precios.`
+                  : (spec.amount <= cfg.eightUit
+                    ? `No aplica porque ${amtStr} es Contrato Menor (≤ 8 UIT = S/ ${eStr}).`
+                    : (spec.flag === 'FICHA_SIE'
+                      ? `Tiene Ficha Técnica común aprobada: va por Subasta Inversa Electrónica (SIE).`
+                      : `¡Trampa clásica! Aunque cuesta ≤ S/ ${cStr}, NO cumple el requisito de disponibilidad/entrega estándar ≤ 5 días hábiles.`)))))
         },
         {
           text: 'Subasta Inversa Electrónica (SIE)',
           why: res.proc === 'Subasta Inversa Electrónica (SIE)'
             ? `¡Correcto! Todo bien o servicio común > 8 UIT (${amtStr} > S/ ${eStr}) que posea Ficha Técnica aprobada por Perú Compras se contrata mediante SIE.`
-            : `No corresponde SIE porque el enunciado no señala Ficha Técnica común aprobada en el listado de Perú Compras.`
+            : `No corresponde SIE porque ${isObraSide ? 'en ejecución física de obras no existe Subasta Inversa Electrónica' : 'el enunciado no señala Ficha Técnica común aprobada en Perú Compras'}.`
         }
       ];
 
       // Garantizar 4 opciones distintas incluyendo la correcta y los distractores más educativos del objeto
       const correctOpt = candidateOptions.find(o => o.text === res.proc);
-      const preferredOrder = isServSide
-        ? ['Concurso Público Abreviado', 'Concurso Público (Ordinario)', 'Licitación Pública Abreviada', 'Comparación de Precios', 'Contrato Menor', 'Subasta Inversa Electrónica (SIE)']
-        : ['Licitación Pública Abreviada', 'Licitación Pública (Ordinaria)', 'Concurso Público Abreviado', 'Comparación de Precios', 'Contrato Menor', 'Subasta Inversa Electrónica (SIE)'];
+      const preferredOrder = isObraSide
+        ? ['Licitación Pública Abreviada', 'Licitación Pública (Ordinaria)', 'Concurso Público Ordinario', 'Concurso Público Abreviado', 'Contrato Menor']
+        : (isServSide
+          ? ['Concurso Público Abreviado', 'Concurso Público (Ordinario)', 'Licitación Pública Abreviada', 'Comparación de Precios', 'Contrato Menor', 'Subasta Inversa Electrónica (SIE)']
+          : ['Licitación Pública Abreviada', 'Licitación Pública (Ordinaria)', 'Concurso Público Abreviado', 'Comparación de Precios', 'Contrato Menor', 'Subasta Inversa Electrónica (SIE)']);
       const distractors = [];
       for (const name of preferredOrder) {
         if (name !== res.proc && distractors.length < 3) {
@@ -4257,7 +4569,7 @@
 
       return {
         id: `C_MONTO_${i + 1}`,
-        objKind: isServSide ? 'SERVICIOS' : 'BIENES',
+        objKind: (isObraSide || spec.item.includes('obra')) ? 'OBRAS' : (isServSide ? 'SERVICIOS' : 'BIENES'),
         qKind: 'CASES',
         amountDisplay: amtStr,
         badge: `🧾 CASO PRÁCTICO · ${objLabel}`,
@@ -4272,9 +4584,12 @@
     const all = curatedRanges.concat(dynamicQuestions);
     return all.filter(q => {
       if (qTypeFilter === 'DUEL_BS') return q.qKind === 'DUEL_BS';
+      if (qTypeFilter === 'DUEL_OBRAS') return q.qKind === 'DUEL_OBRAS' || (q.objKind === 'OBRAS' && q.qKind === 'RANGES');
       if (qTypeFilter !== 'MIXED' && q.qKind !== qTypeFilter) return false;
       if (objFilter === 'BIENES' && q.objKind !== 'BIENES' && !(qTypeFilter !== 'CASES' && q.objKind === 'BOTH')) return false;
       if (objFilter === 'SERVICIOS' && q.objKind !== 'SERVICIOS' && !(qTypeFilter !== 'CASES' && q.objKind === 'BOTH')) return false;
+      if (objFilter === 'OBRAS' && q.objKind !== 'OBRAS') return false;
+      if (objFilter === 'BOTH' && q.objKind === 'OBRAS') return false;
       return true;
     });
   }
@@ -4358,6 +4673,8 @@
     } else {
       montosSimState.streak = 0;
     }
+    const statCat = q.objKind === 'OBRAS' ? 'OBRAS' : (q.objKind === 'SERVICIOS' ? 'SERVICIOS' : 'BIENES');
+    recordTopesStat(statCat, isOk, montosSimState.streak);
     if (montosSimState.mode === 'EXAM') {
       montosSimState.examResults.push({ q, chosen, isCorrect: isOk });
     }
@@ -4368,6 +4685,23 @@
     if (montosSimState.mode === 'EXAM') {
       if (montosSimState.pos + 1 >= montosSimState.deck.length) {
         montosSimState.finishedExam = true;
+        const results = montosSimState.examResults || [];
+        const total = results.length;
+        const correct = results.filter(r => r.isCorrect).length;
+        const scorePct = total > 0 ? Math.round((correct / total) * 100) : 0;
+        const objNames = { BOTH: 'Bienes y Servicios', BIENES: 'Solo Bienes', SERVICIOS: 'Solo Servicios', OBRAS: 'Obras vs. Consultoría', ALL_OBJS: 'Todo (B/S/Obras)' };
+        state.montosHistory = Array.isArray(state.montosHistory) ? state.montosHistory : [];
+        state.montosHistory.unshift({
+          id: `MNT-${String(Date.now()).slice(-5)}`,
+          date: new Date().toLocaleString('es-PE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
+          modeLabel: objNames[montosSimState.objFilter] || montosSimState.objFilter,
+          uitYear: montosSimState.uitYear,
+          total,
+          correct,
+          scorePct
+        });
+        state.montosHistory = state.montosHistory.slice(0, 30);
+        saveState();
       } else {
         montosSimState.pos++;
         montosSimState.selected = null;
@@ -4404,10 +4738,489 @@
     renderTopesSimulator();
   };
 
+  // ==========================================
+  // 7C. MINI-SIMULACRO DE DOCUMENTOS Y MODALIDADES DE PAGO
+  // ==========================================
+  const DOCS_PAY_ITEMS = [
+    {
+      kind: 'DOCS',
+      badge: '📄 DOCUMENTOS TÉCNICOS · BIENES',
+      prompt: 'Una Entidad va a comprar 80 computadoras de escritorio y monitores. ¿Cómo se llama el documento del requerimiento que elabora el Área Usuaria para describir características físicas y técnicas?',
+      correct: 'Especificaciones Técnicas (EETT)',
+      options: [
+        { text: 'Especificaciones Técnicas (EETT)', why: '¡Exacto! Regla fija: Bienes = Especificaciones Técnicas (EETT); Servicios/Consultorías = TDR; Obras = Expediente Técnico.' },
+        { text: 'Términos de Referencia (TDR)', why: 'Incorrecto: los Términos de Referencia (TDR) se utilizan únicamente para Servicios y Consultorías.' },
+        { text: 'Expediente Técnico de Obra', why: 'Incorrecto: el Expediente Técnico (planos, memoria descriptiva, metrados) corresponde a Ejecución de Obras.' },
+        { text: 'Ficha Técnica de Perú Compras obligatoria', why: 'Incorrecto: solo existen Fichas Técnicas en el listado de Subasta Inversa Electrónica para bienes comunes.' }
+      ],
+      rule: 'Bienes = EETT | Servicios y Consultorías = TDR | Obras = Expediente Técnico.'
+    },
+    {
+      kind: 'DOCS',
+      badge: '📄 DOCUMENTOS TÉCNICOS · SERVICIOS',
+      prompt: 'El Área Usuaria solicita contratar el servicio de vigilancia institucional o una consultoría de diagnóstico. ¿Qué documento técnico define las actividades, entregables y perfil?',
+      correct: 'Términos de Referencia (TDR)',
+      options: [
+        { text: 'Términos de Referencia (TDR)', why: '¡Correcto! Para Servicios en general y Consultorías el requerimiento se plasma en Términos de Referencia (TDR).' },
+        { text: 'Especificaciones Técnicas (EETT)', why: 'Incorrecto: EETT es el nombre del documento técnico cuando se adquieren BIENES.' },
+        { text: 'Cuaderno de Obra Digital', why: 'Incorrecto: el Cuaderno de Obra solo registra ocurrencias durante la ejecución física de una obra.' },
+        { text: 'Acta de Compatibilización', why: 'Incorrecto: la compatibilización solo sirve para justificar marcas cuando existe equipamiento preexistente.' }
+      ],
+      rule: 'Servicios y Consultorías = Términos de Referencia (TDR).'
+    },
+    {
+      kind: 'DOCS',
+      badge: '📄 MARCAS Y COMPATIBILIZACIÓN',
+      prompt: 'El Área de TI necesita adquirir licencias y módulos de una marca específica porque ya posee la plataforma matriz. Bajo la Ley N° 32069 y Directiva 0001-2025-EF/54.01, ¿qué documento debe aprobar la AGA?',
+      correct: 'Proceso de Compatibilización del Requerimiento (ex-Estandarización)',
+      options: [
+        { text: 'Proceso de Compatibilización del Requerimiento (ex-Estandarización)', why: '¡Exacto! En la Ley 32069 la antigua "Estandarización" pasó a llamarse Compatibilización del Requerimiento y la aprueba la AGA.' },
+        { text: 'Contrato Menor por marca libre', why: 'Incorrecto: está prohibido pedir marcas en cualquier requerimiento sin compatibilización previa aprobada.' },
+        { text: 'Ficha Técnica de Comparación de Precios', why: 'Incorrecto: la Ficha Técnica es de Subasta Inversa Electrónica, no autoriza marcas privadas.' },
+        { text: 'Resolución del Tribunal (TCP)', why: 'Incorrecto: el TCP no aprueba compatibilizaciones internas ni requerimientos de marca.' }
+      ],
+      rule: 'Para mencionar marca específica por equipamiento preexistente = Compatibilización (aprueba AGA).'
+    },
+    {
+      kind: 'DOCS',
+      badge: '📄 FICHA TÉCNICA VS. EETT',
+      prompt: 'Si un bien o servicio se compra por Subasta Inversa Electrónica (SIE), ¿por qué el postor no compite con puntaje técnico adicional y qué documento define la calidad estándar?',
+      correct: 'La calidad ya está estandarizada en la Ficha Técnica aprobada por Perú Compras',
+      options: [
+        { text: 'La calidad ya está estandarizada en la Ficha Técnica aprobada por Perú Compras', why: '¡Correcto! Al contar con Ficha Técnica común aprobada por Perú Compras, el único criterio de competencia en la SIE es el menor precio.' },
+        { text: 'Porque en la SIE el postor redacta sus propios TDR después de ganar', why: 'Falso: nadie puede cambiar las condiciones después de adjudicar; manda la Ficha Técnica.' },
+        { text: 'Porque la CGR fija el precio en el Cuaderno de Obra', why: 'Totalmente ajeno: la Contraloría no redacta especificaciones ni actúa en una SIE común.' },
+        { text: 'Porque no se verifica ningún requisito técnico', why: 'Falso: los bienes/servicios deben cumplir exactamente con todas las especificaciones de la Ficha Técnica.' }
+      ],
+      rule: 'SIE = Bienes y servicios comunes con Ficha Técnica Perú Compras (compite solo precio).'
+    },
+    {
+      kind: 'DOCS',
+      badge: '📄 DOCUMENTOS DE OBRA',
+      prompt: '¿Qué documento técnico sustituye a las EETT y TDR cuando la entidad va a convocar la EJECUCIÓN FÍSICA de una obra pública (bajo sistema solo construcción)?',
+      correct: 'Expediente Técnico de Obra (planos, especificaciones, presupuesto y cronograma)',
+      options: [
+        { text: 'Expediente Técnico de Obra (planos, especificaciones, presupuesto y cronograma)', why: '¡Correcto! Toda ejecución física de obra parte de un Expediente Técnico de Obra completo y aprobado.' },
+        { text: 'Únicamente Términos de Referencia (TDR)', why: 'Incorrecto: los TDR se usan para elaborar o supervisar el expediente (Consultoría), pero la obra física usa Expediente Técnico.' },
+        { text: 'Plan Anual de Contrataciones (PAC)', why: 'Incorrecto: el PAC es el listado anual programado de compras, no el diseño técnico de ingeniería.' },
+        { text: 'Informe Final de Instrucción del PAS', why: 'Incorrecto: ese informe corresponde a un procedimiento sancionador ante el TCP.' }
+      ],
+      rule: 'Ejecución de Obra = Expediente Técnico | Elaborarlo o supervisarlo (Consultoría de Obra) = TDR.'
+    },
+    {
+      kind: 'DOCS',
+      badge: '📄 ACTUACIONES PREPARATORIAS',
+      prompt: 'En la Ley N° 32069, ¿cómo se llama el documento elaborado por la DEC que integra el resultado de la Interacción con el Mercado, segmentación, riesgos y modalidad de pago?',
+      correct: 'Estrategia de Contratación',
+      options: [
+        { text: 'Estrategia de Contratación', why: '¡Correcto! La Estrategia de Contratación elaborada por la DEC reemplaza la lógica antigua del simple estudio de mercado e integra riesgos, segmentación y modalidad de pago.' },
+        { text: 'Laudo Arbitral Definitivo', why: 'Incorrecto: el laudo arbitral resuelve controversias contractuales al final.' },
+        { text: 'Certificado REMYPE', why: 'Incorrecto: el REMYPE acredita la condición de micro o pequeña empresa de un proveedor.' },
+        { text: 'Informe de Conformidad Final', why: 'Incorrecto: la conformidad la da el Área Usuaria tras recibir el bien o servicio.' }
+      ],
+      rule: 'DEC elabora la Estrategia de Contratación (integra Interacción con el Mercado + Segmentación + Modalidad de Pago).'
+    },
+    {
+      kind: 'PAY',
+      badge: '💳 MODALIDADES DE PAGO · SUMA ALZADA',
+      prompt: 'Se construirá un cerco perimétrico o se comprará mobiliario donde las cantidades, magnitudes y calidades están 100% definidas en planos y EETT. ¿Qué modalidad de pago corresponde?',
+      correct: 'Suma Alzada (monto total fijo e integral)',
+      options: [
+        { text: 'Suma Alzada (monto total fijo e integral)', why: '¡Exacto! Cuando cantidades y calidades están totalmente definidas desde el inicio, aplica Suma Alzada y el proveedor asume las variaciones menores dentro del precio fijo.' },
+        { text: 'Precios Unitarios', why: 'Incorrecto: Precios Unitarios aplica cuando NO se conocen con exactitud las cantidades finales (ej. carreteras, movimiento de tierras).' },
+        { text: 'Tarifas por hora/mes', why: 'Incorrecto: Tarifas aplica cuando pagas según tiempo dedicado (como supervisión de obras).' },
+        { text: 'Costo Reembolsable', why: 'Incorrecto: Costo Reembolsable devuelve gastos reales acreditados + utilidad en casos especiales.' }
+      ],
+      rule: 'Cantidades y calidades totalmente definidas = Suma Alzada (monto fijo integral).'
+    },
+    {
+      kind: 'PAY',
+      badge: '💳 MODALIDADES DE PAGO · PRECIOS UNITARIOS',
+      prompt: 'Una entidad contrata combustible diésel o excavación de zanjas en terreno rocoso donde resulta imposible conocer de antemano el metrado exacto final. ¿Qué modalidad de pago aplica?',
+      correct: 'Precios Unitarios (se paga según la cantidad realmente ejecutada o consumida)',
+      options: [
+        { text: 'Precios Unitarios (se paga según la cantidad realmente ejecutada o consumida)', why: '¡Correcto! Cuando la cantidad real se conoce recién durante la ejecución, el postor oferta precio por unidad/galón/m³ y se valoriza lo realmente ejecutado.' },
+        { text: 'Suma Alzada cerrada', why: 'Incorrecto: en Suma Alzada las cantidades deben estar definidas exactamente desde las bases.' },
+        { text: 'Pago único por penalidad', why: 'Absurdo: las penalidades son descuentos por atraso, no una modalidad de pago.' },
+        { text: 'Exclusivamente Contrato Menor', why: 'Incorrecto: el Contrato Menor es un régimen por monto ≤ 8 UIT, no una modalidad técnica de pago para metrados variables.' }
+      ],
+      rule: 'Cantidades no conocibles con exactitud al inicio = Precios Unitarios (según ejecución real).'
+    },
+    {
+      kind: 'PAY',
+      badge: '💳 MODALIDADES DE PAGO · TARIFAS',
+      prompt: '¿Qué modalidad de pago se aplica típicamente para la SUPERVISIÓN DE OBRAS o asesorías donde no se sabe cuánto durará exactamente la presencia del equipo y se paga por día/mes trabajado?',
+      correct: 'Tarifas (monto fijo por unidad de tiempo: hora, día o mes)',
+      options: [
+        { text: 'Tarifas (monto fijo por unidad de tiempo: hora, día o mes)', why: '¡Correcto! En Tarifas se fija una tarifa unitaria por tiempo (día/mes) que incluye costos directos, cargas sociales, tributos y utilidad.' },
+        { text: 'Suma Alzada sin variación', why: 'Incorrecto: si la obra se amplía en días, la supervisión suele requerir retribución proporcional al tiempo adicional bajo Tarifas.' },
+        { text: 'Subasta Inversa Electrónica', why: 'Incorrecto: la SIE es un procedimiento de selección, no una modalidad de pago.' },
+        { text: 'Precios Unitarios por metro cúbico de concreto', why: 'Incorrecto: el supervisor no ejecuta concreto; brinda tiempo profesional de control técnico.' }
+      ],
+      rule: 'Supervisión de obra / servicios según unidad de tiempo = Tarifas.'
+    },
+    {
+      kind: 'PAY',
+      badge: '💳 MODALIDADES DE PAGO · PAGO MIXTO',
+      prompt: '¿En qué consiste la modalidad de Pago / Esquema Mixto (por ejemplo, cuando hay costos de instalación > 10% del contrato o componentes heterogéneos)?',
+      correct: 'Combina dos o más modalidades de pago (ej. Suma Alzada + Precios Unitarios o Tarifas) delimitando cada componente en el contrato',
+      options: [
+        { text: 'Combina dos o más modalidades de pago (ej. Suma Alzada + Precios Unitarios o Tarifas) delimitando cada componente en el contrato', why: '¡Exacto! Permite aplicar reglas distintas dentro del mismo contrato (y según el balotario, se emplea Pago Mixto cuando costos de instalación superan el 10% del contrato).' },
+        { text: 'Se paga mitad en efectivo sin factura y mitad en bienes usados', why: 'Totalmente ilegal: todo pago público se registra presupuestalmente y en PLADICOP con comprobante.' },
+        { text: 'Es pagar antes de recibir nada sin garantía alguna', why: 'Incorrecto: eso sería un adelanto sin respaldo.' },
+        { text: 'Aplica únicamente a Contratos Menores de 1 UIT', why: 'Incorrecto: se diseña en la Estrategia de Contratación según la complejidad del objeto.' }
+      ],
+      rule: 'Pago / Esquema Mixto = combina modalidades distintas por componente (o instalación > 10%).'
+    },
+    {
+      kind: 'PAY',
+      badge: '💳 MODALIDADES DE PAGO · COSTO REEMBOLSABLE',
+      prompt: 'En un contrato bajo la modalidad de Costo Reembolsable (D.S. N° 009-2025-EF), ¿qué le paga la Entidad al contratista?',
+      correct: 'Los costos reales debidamente acreditados en ejecución más una utilidad fijada en el contrato (pudiendo incluir ganancia/pérdida compartida)',
+      options: [
+        { text: 'Los costos reales debidamente acreditados en ejecución más una utilidad fijada en el contrato (pudiendo incluir ganancia/pérdida compartida)', why: '¡Correcto! Se reconocen costos reales documentados tras sinceramiento + margen de utilidad, y en regímenes especiales permite esquemas de ganancia/pérdida compartida.' },
+        { text: 'Un monto fijo donde nunca presenta comprobantes de costo', why: 'Incorrecto: ese es el modelo de Suma Alzada, mientras el Costo Reembolsable exige acreditar costos reales.' },
+        { text: 'El 50% de multa por cada adicional aprobado', why: 'Absurdo: no existe tal concepto.' },
+        { text: 'Únicamente la retención del 10% de garantía', why: 'Incorrecto: la retención del 10% es garantía de fiel cumplimiento, no pago por el avance.' }
+      ],
+      rule: 'Costo Reembolsable = costos reales acreditados + utilidad (admite gainshare/painshare).'
+    },
+    {
+      kind: 'DOCS',
+      badge: '📄 EXPEDIENTE DE CONTRATACIÓN · ARCHIVO',
+      prompt: '¿Durante cuánto tiempo mínimo debe conservar la Entidad el expediente de contratación completo (físico o digital) tras la recepción final o liquidación?',
+      correct: 'Al menos 5 años tras la recepción o liquidación final',
+      options: [
+        { text: 'Al menos 5 años tras la recepción o liquidación final', why: '¡Correcto! Regla evaluada en el balotario: conservación mínima de 5 años posteriores a la culminación/liquidación.' },
+        { text: 'Solo 30 días hábiles después del último pago', why: 'Incorrecto: 30 días hábiles es el plazo de silencio en recepción de obra, no de archivo.' },
+        { text: 'Se destruye al día siguiente de consentida la buena pro', why: 'Ilegal: destruir el expediente impide auditorías y control posterior.' },
+        { text: 'Máximo 6 meses en la oficina del Área Usuaria', why: 'Incorrecto: debe custodiarse por un mínimo de 5 años.' }
+      ],
+      rule: 'Conservación del expediente de contratación = mínimo 5 años.'
+    }
+  ];
+
+  let docsPayState = { filter: 'MIXED', deck: [], pos: 0, selected: null, streak: 0, solved: 0, correct: 0 };
+
+  function initDocsPayDeck() {
+    const filtered = DOCS_PAY_ITEMS.filter(it => docsPayState.filter === 'MIXED' || it.kind === docsPayState.filter);
+    docsPayState.deck = shuffleArray(filtered).map(q => Object.assign({}, q, {
+      options: shuffleArray(q.options)
+    }));
+    docsPayState.pos = 0;
+    docsPayState.selected = null;
+  }
+
+  window.setDocsPayFilter = function (f) {
+    docsPayState.filter = f;
+    initDocsPayDeck();
+    renderTopesSimulator();
+  };
+
+  window.answerDocsPay = function (optIdx) {
+    if (docsPayState.selected !== null) return;
+    const q = docsPayState.deck[docsPayState.pos];
+    if (!q || !q.options[optIdx]) return;
+    const chosen = q.options[optIdx].text;
+    const isOk = chosen === q.correct;
+    docsPayState.selected = chosen;
+    docsPayState.solved++;
+    if (isOk) {
+      docsPayState.correct++;
+      docsPayState.streak++;
+    } else {
+      docsPayState.streak = 0;
+    }
+    recordTopesStat('DOCS_PAGOS', isOk, docsPayState.streak);
+    renderTopesSimulator();
+  };
+
+  window.nextDocsPay = function () {
+    if (docsPayState.pos + 1 >= docsPayState.deck.length) {
+      initDocsPayDeck();
+    } else {
+      docsPayState.pos++;
+      docsPayState.selected = null;
+    }
+    renderTopesSimulator();
+  };
+
+  // ==========================================
+  // 7D. SECUENCIA DEL PROCESO & CALCULADOR DE FECHAS HÁBILES
+  // ==========================================
+  const PROCESS_SEQUENCES = [
+    {
+      id: 'PREP',
+      title: 'Fase 1: Actuaciones Preparatorias (6 pasos)',
+      subtitle: 'Ordena desde la planificación inicial hasta dejar el expediente listo para convocar:',
+      steps: [
+        '1. Programación Multianual (CMN) + PIA → Plan Anual de Contrataciones (PAC)',
+        '2. Área Usuaria formula Requerimiento (EETT / TDR / Expediente Técnico)',
+        '3. Interacción con el Mercado y Difusión en PLADICOP (5d consultas / 3d absolución)',
+        '4. DEC elabora Estrategia de Contratación y Segmentación (Art. 42 y 125)',
+        '5. Certificación Presupuestal o Previsión Presupuestal aprobada',
+        '6. Aprobación del Expediente de Contratación por la AGA y designación de evaluadores'
+      ]
+    },
+    {
+      id: 'SEL',
+      title: 'Fase 2: Selección e Impugnación (6 pasos)',
+      subtitle: 'Ordena desde que sale el aviso público hasta la firma del contrato:',
+      steps: [
+        '1. Convocatoria pública y publicación de bases en la PLADICOP / SEACE',
+        '2. Etapa de Consultas, Observaciones e Integración de Bases',
+        '3. Presentación de ofertas electrónicas y Evaluación (+ Subsanación 2+2d hábiles)',
+        '4. Otorgamiento y notificación de la Buena Pro en PLADICOP',
+        '5. Plazo para Recurso de Apelación (5d hábiles Abreviada / 8d hábiles LP-CP)',
+        '6. Consentimiento de Buena Pro y Perfeccionamiento (firma) del Contrato'
+      ]
+    },
+    {
+      id: 'EXEC',
+      title: 'Fase 3: Ejecución Contractual y Cierre (5 pasos)',
+      subtitle: 'Ordena desde que se firma el contrato hasta su archivo final:',
+      steps: [
+        '1. Perfeccionamiento del contrato e inicio de plazo (con garantía / retención 10%)',
+        '2. Supervisión del contrato (y activación JPRD si obra dura ≥ 240 días calendario)',
+        '3. Ejecución, valorizaciones (pago máx. 15d hábiles) o modificaciones (adicionales/plazo)',
+        '4. Recepción, verificación técnica y Conformidad (silencio fin de obra: 30d hábiles)',
+        '5. Liquidación Final del contrato y conservación del expediente (mínimo 5 años)'
+      ]
+    }
+  ];
+
+  const DATE_CALC_RULES = [
+    { id: 'SUBS_2', label: 'Subsanación de oferta en PLADICOP (2 días hábiles)', days: 2, isBusiness: true },
+    { id: 'APEL_5', label: 'Apelación en LP/CP Abreviada, SIE o Comp. Precios (5 días hábiles)', days: 5, isBusiness: true },
+    { id: 'APEL_8', label: 'Apelación en LP / CP Ordinario (8 días hábiles)', days: 8, isBusiness: true },
+    { id: 'JPRD_REC', label: 'Pronunciamiento Entidad sobre Recomendación JPRD (7 días hábiles)', days: 7, isBusiness: true },
+    { id: 'JPRD_DEC', label: 'Firmeza de Decisión de la JPRD (7 días calendario)', days: 7, isBusiness: false },
+    { id: 'AMP_10', label: 'Resolver ampliación de plazo B/S o descargos PAS (10 días hábiles)', days: 10, isBusiness: true },
+    { id: 'JPRD_IMP', label: 'Iniciar implementación de Decisión firme JPRD (10 días calendario)', days: 10, isBusiness: false },
+    { id: 'VAL_15', label: 'Pago de valorización tras conformidad (15 días hábiles)', days: 15, isBusiness: true },
+    { id: 'EMERG_20', label: 'Regularizar Emergencia ordinaria (20 días hábiles)', days: 20, isBusiness: true },
+    { id: 'OBRA_30', label: 'Silencio en culminación/recepción de obra (30 días hábiles)', days: 30, isBusiness: true }
+  ];
+
+  const DATE_CHALLENGES = [
+    {
+      badge: '📅 5 DÍAS HÁBILES · LP ABREVIADA',
+      prompt: 'Se notifica la buena pro de una Licitación Pública Abreviada en PLADICOP el JUEVES 7 de mayo de 2026 (sin feriados). ¿Qué día hábil exacto vence el plazo de 5 días hábiles para apelar?',
+      correct: 'Jueves 14 de mayo de 2026',
+      options: [
+        { text: 'Jueves 14 de mayo de 2026', why: '¡Exacto! Empiezas al día siguiente: Vie 8 (1), saltas Sáb 9 y Dom 10, Lun 11 (2), Mar 12 (3), Mié 13 (4), Jue 14 (Día 5).' },
+        { text: 'Martes 12 de mayo de 2026', why: 'Error clásico: contaste Sábado 9 y Domingo 10 como si fueran días calendario, pero la apelación se cuenta en DÍAS HÁBILES.' },
+        { text: 'Lunes 18 de mayo de 2026', why: 'Incorrecto: ese sería el vencimiento aproximado si el plazo fuera de 8 días hábiles, no de 5.' },
+        { text: 'Miércoles 13 de mayo de 2026', why: 'Incorrecto: contaste el mismo jueves 7 de la notificación como Día 1, cuando el cómputo inicia al DÍA SIGUIENTE.' }
+      ],
+      rule: 'El cómputo inicia al día hábil siguiente de notificar; se saltan sábados, domingos y feriados.'
+    },
+    {
+      badge: '📅 8 DÍAS HÁBILES · LP ORDINARIA',
+      prompt: 'Notifican la buena pro de una Licitación Pública Ordinaria (S/ 650,000) el LUNES 4 de mayo de 2026 (sin feriados). ¿Cuándo vence el plazo de 8 días hábiles para apelar?',
+      correct: 'Jueves 14 de mayo de 2026',
+      options: [
+        { text: 'Jueves 14 de mayo de 2026', why: '¡Correcto! Mar 5 (1), Mié 6 (2), Jue 7 (3), Vie 8 (4), salta Sáb 9 y Dom 10, Lun 11 (5), Mar 12 (6), Mié 13 (7), Jue 14 (Día 8).' },
+        { text: 'Martes 12 de mayo de 2026', why: 'Incorrecto: 12 de mayo sería contando días calendario (8 días corridos), error fatal en apelaciones.' },
+        { text: 'Lunes 11 de mayo de 2026', why: 'Incorrecto: el lunes 11 apenas vence si fuera plazo de 5 días hábiles (Abreviada), pero aquí es LP Ordinaria (8 días).' },
+        { text: 'Martes 5 de mayo de 2026', why: 'Incorrecto: apenas es el día 1 del plazo.' }
+      ],
+      rule: 'LP Ordinaria = 8 días hábiles contados desde el día siguiente hábil de la notificación en PLADICOP.'
+    },
+    {
+      badge: '📅 2 DÍAS HÁBILES · SUBSANACIÓN ART. 78.4',
+      prompt: 'Los evaluadores notifican vía PLADICOP una subsanación formal (Art. 78.4: 2 días hábiles) el VIERNES 15 de mayo de 2026 (sin feriados). ¿Hasta qué día puede subsanar el postor (sin prórroga)?',
+      correct: 'Martes 19 de mayo de 2026',
+      options: [
+        { text: 'Martes 19 de mayo de 2026', why: '¡Exacto! Salta Sáb 16 y Dom 17 porque no son hábiles; Lun 18 (Día 1 hábil) y Mar 19 (Día 2 hábil).' },
+        { text: 'Domingo 17 de mayo de 2026', why: 'Incorrecto: los plazos en PLADICOP de subsanación se cuentan en días HÁBILES (no corren sábado ni domingo).' },
+        { text: 'Jueves 21 de mayo de 2026', why: 'Incorrecto: ese sería si ya se hubiera otorgado la prórroga adicional de +2 días hábiles (4 días hábiles en total).' },
+        { text: 'Lunes 18 de mayo de 2026', why: 'Incorrecto: el lunes 18 es apenas el Día 1 hábil.' }
+      ],
+      rule: 'Si notifican un viernes un plazo en días hábiles, el Día 1 recién empieza el lunes siguiente (salvo feriado).'
+    },
+    {
+      badge: '🗓️ 7 DÍAS CALENDARIO VS. HÁBILES · DECISIÓN JPRD',
+      prompt: 'La JPRD notifica una DECISIÓN técnica el VIERNES 8 de mayo de 2026. Sabiendo que la Decisión queda firme en 7 DÍAS CALENDARIO si nadie la objeta, ¿qué día vence ese plazo?',
+      correct: 'Viernes 15 de mayo de 2026',
+      options: [
+        { text: 'Viernes 15 de mayo de 2026', why: '¡Exacto! Como la firmeza de una Decisión JPRD es en días CALENDARIO, SÍ corren sábado 9 y domingo 10: Sáb 9 (1) ... Vie 15 (Día 7).' },
+        { text: 'Martes 19 de mayo de 2026', why: '¡Trampa clásica de JPRD! Martes 19 sería si se contaran 7 días HÁBILES (regla de la RECOMENDACIÓN, no de la DECISIÓN).' },
+        { text: 'Lunes 18 de mayo de 2026', why: 'Incorrecto: la Decisión JPRD queda firme en 7 días calendario, mientras 10 días calendario es para iniciar su implementación.' },
+        { text: 'Jueves 14 de mayo de 2026', why: 'Incorrecto: contaste el mismo viernes 8 de notificación como Día 1.' }
+      ],
+      rule: 'JPRD: Recomendación = 7 días HÁBILES | Firmeza de Decisión = 7 días CALENDARIO.'
+    },
+    {
+      badge: '📅 10 DÍAS HÁBILES · AMPLIACIÓN B/S SILENCIO POSITIVO',
+      prompt: 'Un proveedor de servicios presenta solicitud de ampliación de plazo el LUNES 4 de mayo de 2026 (sin feriados). ¿Cuál es el último día hábil de los 10 días hábiles para notificar antes de que opere silencio positivo?',
+      correct: 'Lunes 18 de mayo de 2026',
+      options: [
+        { text: 'Lunes 18 de mayo de 2026', why: '¡Exacto! Mar 5 al Vie 8 (4 días), Lun 11 al Vie 15 (5 días → van 9) y Lun 18 (Día 10 hábil).' },
+        { text: 'Jueves 14 de mayo de 2026', why: 'Incorrecto: el 14 de mayo apenas van 10 días CALENDARIO, pero el plazo para resolver ampliación es en días HÁBILES.' },
+        { text: 'Viernes 15 de mayo de 2026', why: 'Incorrecto: hasta el viernes 15 solo transcurrieron 9 días hábiles.' },
+        { text: 'Lunes 25 de mayo de 2026', why: 'Incorrecto: el 25 de mayo ya van 15 días hábiles (plazo para pagar valorizaciones, no para resolver ampliaciones).' }
+      ],
+      rule: '10 días hábiles desde día siguiente de recibida la solicitud; si no responde, se aprueba sola.'
+    },
+    {
+      badge: '🗓️ 10 DÍAS CALENDARIO · IMPLEMENTAR DECISIÓN JPRD',
+      prompt: 'Una Decisión de la JPRD quedó firme el LUNES 11 de mayo de 2026. ¿En qué fecha vence el plazo de 10 DÍAS CALENDARIO para que la Entidad inicie su implementación?',
+      correct: 'Jueves 21 de mayo de 2026',
+      options: [
+        { text: 'Jueves 21 de mayo de 2026', why: '¡Correcto! Al contarse en días CALENDARIO, corren los 10 días seguidos desde el martes 12: 11 + 10 = Jueves 21 de mayo.' },
+        { text: 'Lunes 25 de mayo de 2026', why: 'Incorrecto: 25 de mayo serían 10 días HÁBILES, pero la implementación de Decisión firme JPRD es en 10 días CALENDARIO.' },
+        { text: 'Lunes 18 de mayo de 2026', why: 'Incorrecto: 18 de mayo serían apenas 7 días calendario.' },
+        { text: 'Miércoles 20 de mayo de 2026', why: 'Incorrecto: contaste el mismo lunes 11 como día 1.' }
+      ],
+      rule: 'Iniciar implementación de Decisión firme JPRD = 10 días CALENDARIO.'
+    }
+  ];
+
+  let timelineDaysState = {
+    subTab: 'SEQ', // 'SEQ' | 'DATES'
+    seqId: 'PREP',
+    poolOrder: [],
+    placedIndices: [],
+    seqChecked: false,
+    calcDate: '2026-05-07',
+    calcRuleId: 'APEL_5',
+    dateDeck: [],
+    datePos: 0,
+    dateSelected: null
+  };
+
+  function getSeqObj() {
+    return PROCESS_SEQUENCES.find(s => s.id === timelineDaysState.seqId) || PROCESS_SEQUENCES[0];
+  }
+
+  function initSeqPuzzle(seqId) {
+    if (seqId) timelineDaysState.seqId = seqId;
+    const seq = getSeqObj();
+    timelineDaysState.poolOrder = shuffleArray(seq.steps.map((_, idx) => idx));
+    timelineDaysState.placedIndices = [];
+    timelineDaysState.seqChecked = false;
+  }
+
+  function initDateChallengesDeck() {
+    timelineDaysState.dateDeck = shuffleArray(DATE_CHALLENGES).map(q => Object.assign({}, q, {
+      options: shuffleArray(q.options)
+    }));
+    timelineDaysState.datePos = 0;
+    timelineDaysState.dateSelected = null;
+  }
+
+  function computeBusinessOrCalDeadline(isoStr, days, isBusiness) {
+    const parts = String(isoStr || '2026-05-07').split('-').map(n => parseInt(n, 10));
+    if (parts.length !== 3 || parts.some(isNaN)) return null;
+    const start = new Date(parts[0], parts[1] - 1, parts[2]);
+    const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+    const fmt = d => `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+    const timeline = [];
+    let counted = 0;
+    let cursor = new Date(start.getTime());
+    let guard = 0;
+
+    while (counted < days && guard < 120) {
+      guard++;
+      cursor = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 1);
+      const dow = cursor.getDay();
+      const isWeekend = dow === 0 || dow === 6;
+      if (!isBusiness || !isWeekend) {
+        counted++;
+        timeline.push({
+          label: `${dayNames[dow]} ${cursor.getDate()}/${cursor.getMonth() + 1}`,
+          tag: `Día ${counted}`,
+          skipped: false,
+          isEnd: counted === days
+        });
+      } else {
+        timeline.push({
+          label: `${dayNames[dow]} ${cursor.getDate()}/${cursor.getMonth() + 1}`,
+          tag: 'No cuenta',
+          skipped: true,
+          isEnd: false
+        });
+      }
+    }
+    return {
+      startStr: `${dayNames[start.getDay()]} ${fmt(start)}`,
+      endStr: `${dayNames[cursor.getDay()]} ${fmt(cursor)}`,
+      timeline
+    };
+  }
+
+  window.setTimelineSubTab = function (sub) {
+    timelineDaysState.subTab = sub;
+    if (sub === 'SEQ' && !timelineDaysState.poolOrder.length) initSeqPuzzle();
+    if (sub === 'DATES' && !timelineDaysState.dateDeck.length) initDateChallengesDeck();
+    renderTopesSimulator();
+  };
+
+  window.selectSeqPhase = function (seqId) {
+    initSeqPuzzle(seqId);
+    renderTopesSimulator();
+  };
+
+  window.pickSeqStep = function (stepIdx) {
+    if (timelineDaysState.seqChecked) return;
+    if (!timelineDaysState.placedIndices.includes(stepIdx)) {
+      timelineDaysState.placedIndices.push(stepIdx);
+      renderTopesSimulator();
+    }
+  };
+
+  window.removePlacedSeqStep = function (posIdx) {
+    if (timelineDaysState.seqChecked) return;
+    timelineDaysState.placedIndices.splice(posIdx, 1);
+    renderTopesSimulator();
+  };
+
+  window.checkSeqOrder = function () {
+    const seq = getSeqObj();
+    if (timelineDaysState.placedIndices.length < seq.steps.length) return;
+    timelineDaysState.seqChecked = true;
+    const allOk = seq.steps.every((_, i) => timelineDaysState.placedIndices[i] === i);
+    recordTopesStat('SECUENCIA', allOk);
+    renderTopesSimulator();
+  };
+
+  window.updatePlazoCalc = function (field, val) {
+    timelineDaysState[field] = val;
+    renderTopesSimulator();
+  };
+
+  window.answerDateChallenge = function (optIdx) {
+    if (timelineDaysState.dateSelected !== null) return;
+    const q = timelineDaysState.dateDeck[timelineDaysState.datePos];
+    if (!q || !q.options[optIdx]) return;
+    const chosen = q.options[optIdx].text;
+    timelineDaysState.dateSelected = chosen;
+    recordTopesStat('SECUENCIA', chosen === q.correct);
+    renderTopesSimulator();
+  };
+
+  window.nextDateChallenge = function () {
+    if (timelineDaysState.datePos + 1 >= timelineDaysState.dateDeck.length) {
+      initDateChallengesDeck();
+    } else {
+      timelineDaysState.datePos++;
+      timelineDaysState.dateSelected = null;
+    }
+    renderTopesSimulator();
+  };
+
   window.setTopesTab = function (tab) {
     topesActiveTab = tab;
     if (tab === 'MONTOS_SIM' && (!montosSimState.deck || !montosSimState.deck.length)) {
       initMontosDeck();
+    }
+    if (tab === 'DOCS_PAY' && (!docsPayState.deck || !docsPayState.deck.length)) {
+      initDocsPayDeck();
+    }
+    if (tab === 'TIMELINE_DAYS') {
+      if (!timelineDaysState.poolOrder.length) initSeqPuzzle();
+      if (!timelineDaysState.dateDeck.length) initDateChallengesDeck();
     }
     renderTopesSimulator();
   };
@@ -4673,6 +5486,13 @@
               <div style="margin-top:5px;">💻 <strong>Subasta Inversa Electrónica (SIE):</strong> <strong>&gt; S/ ${mCfg.eightUitStr} en adelante</strong> (sin techo de S/ 485k) si cuenta con <em>Ficha Técnica común</em>.</div>
               <div style="margin-top:5px;">🏛️ <strong>Apelación (50 UIT):</strong> ≤ S/ ${mCfg.fiftyUitStr} resuelve Entidad (AGA) · &gt; S/ ${mCfg.fiftyUitStr} resuelve TCP · Retención 10% B/S: ≤ S/ 480,000 (MYPE sin tope).</div>
             </div>
+
+            <div class="montos-guide-card" style="border-left:4px solid #a78bfa;">
+              <h4 style="color:#a78bfa; margin-bottom:6px;">🏗️ OBRAS VS. CONSULTORÍAS DE OBRA</h4>
+              <div>🏗️ <strong>Ejecución Física de Obra:</strong> ≤ S/ ${mCfg.eightUitStr} Menor | <strong>&gt; S/ ${mCfg.eightUitStr} y &lt; S/ 5,000,000 = LP Abreviada</strong> | <strong>≥ S/ 5,000,000 = LP Ordinaria</strong> (≥ S/ 79M Precalificación).</div>
+              <div style="margin-top:5px;">📐 <strong>Consultoría de Obra (Expediente / Supervisión):</strong> NO usa 5 millones; usa <strong>S/ 485,000</strong> (<strong>CP Abreviado</strong> &lt; 485k | <strong>CP Ordinario</strong> ≥ 485k).</div>
+              <div style="margin-top:5px;">👷 <strong>Control y Garantía:</strong> Obra &lt; S/ 4.3M permite Inspector o Supervisor | <strong>≥ S/ 4.3M exige Supervisor externo obligatorio</strong> · Retención 10% Obras No-MYPE ≤ S/ 5M.</div>
+            </div>
           </div>
         </details>
       ` : '';
@@ -4686,7 +5506,8 @@
         const wrongItems = results.filter(r => !r.isCorrect);
         const bienesRes = results.filter(r => r.q.objKind === 'BIENES');
         const servRes = results.filter(r => r.q.objKind === 'SERVICIOS');
-        const rangesRes = results.filter(r => r.q.qKind === 'RANGES');
+        const obrasRes = results.filter(r => r.q.objKind === 'OBRAS');
+        const rangesRes = results.filter(r => r.q.qKind === 'RANGES' || r.q.qKind === 'DUEL_BS' || r.q.qKind === 'DUEL_OBRAS');
 
         const verdictMsg = pct >= 80
           ? '🏆 ¡EXCELENTE DOMINIO! Ya distingues con precisión cuándo corresponde LP Abreviada, CP Abreviado, Ordinarios y especiales.'
@@ -4726,8 +5547,12 @@
                 <div style="font-size:0.75rem; color:var(--text-muted); font-weight:700;">🛠️ SERVICIOS / CONSULT.</div>
                 <div style="font-size:1.05rem; font-weight:800;">${servRes.filter(r => r.isCorrect).length} / ${servRes.length || 0} aciertos</div>
               </div>
+              <div style="background:var(--bg-surface); padding:12px; border-radius:10px; border-left:4px solid #a78bfa;">
+                <div style="font-size:0.75rem; color:var(--text-muted); font-weight:700;">🏗️ OBRAS / CONSULT. OBRA</div>
+                <div style="font-size:1.05rem; font-weight:800;">${obrasRes.filter(r => r.isCorrect).length} / ${obrasRes.length || 0} aciertos</div>
+              </div>
               <div style="background:var(--bg-surface); padding:12px; border-radius:10px; border-left:4px solid #f59e0b;">
-                <div style="font-size:0.75rem; color:var(--text-muted); font-weight:700;">📏 RANGOS Y FRONTERAS</div>
+                <div style="font-size:0.75rem; color:var(--text-muted); font-weight:700;">📏 RANGOS Y DUELOS</div>
                 <div style="font-size:1.05rem; font-weight:800;">${rangesRes.filter(r => r.isCorrect).length} / ${rangesRes.length || 0} aciertos</div>
               </div>
             </div>
@@ -4876,7 +5701,7 @@
 
           <div class="montos-control-bar">
             <div style="background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); border-radius:8px; padding:9px 12px; font-size:0.84rem; line-height:1.45;">
-              🧠 <strong>Truco para NO confundir Bienes vs. Servicios:</strong> ¡Los montos límite son <strong>LOS MISMOS</strong> (≤ 8 UIT = Contrato Menor | &gt; 8 UIT a &lt; S/ 485,000 = Abreviado | ≥ S/ 485,000 = Ordinario)! Solo cambia el nombre: <strong>📦 Bienes = «Licitación»</strong> (LP Abreviada / LP) · <strong>🛠️ Servicios y Consultorías = «Concurso»</strong> (CP Abreviado / CP).
+              🧠 <strong>Regla de Oro:</strong> En <strong>Bienes y Servicios</strong> los montos son <strong>LOS MISMOS</strong> (&lt; S/ 485k Abreviado | ≥ S/ 485k Ordinario): 📦 <strong>Bienes = Licitación</strong> · 🛠️ <strong>Servicios/Consultorías = Concurso</strong>. En <strong>🏗️ Ejecución de Obras</strong> el tope sube a <strong>S/ 5,000,000</strong> (y Supervisor desde S/ 4,300,000), mientras Expediente/Supervisión de Obra usa S/ 485,000.
             </div>
             <div class="montos-control-row">
               <div class="montos-pill-group">
@@ -4890,27 +5715,308 @@
               </div>
               <div class="montos-pill-group">
                 <strong style="font-size:0.8rem; color:var(--text-secondary);">🎯 Objeto:</strong>
-                <button class="btn ${montosSimState.objFilter === 'BOTH' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'BOTH')">📦🛠️ Bienes y Servicios</button>
+                <button class="btn ${montosSimState.objFilter === 'BOTH' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'BOTH')">📦🛠️ Bienes y Serv.</button>
                 <button class="btn ${montosSimState.objFilter === 'BIENES' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'BIENES')">📦 Solo Bienes</button>
-                <button class="btn ${montosSimState.objFilter === 'SERVICIOS' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'SERVICIOS')">🛠️ Solo Servicios y Consult.</button>
+                <button class="btn ${montosSimState.objFilter === 'SERVICIOS' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'SERVICIOS')">🛠️ Solo Serv./Consult.</button>
+                <button class="btn ${montosSimState.objFilter === 'OBRAS' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'OBRAS')">🏗️ Obras vs. Consult.</button>
+                <button class="btn ${montosSimState.objFilter === 'ALL_OBJS' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'ALL_OBJS')">🌐 Todo</button>
               </div>
             </div>
             <div class="montos-control-row">
               <div class="montos-pill-group">
                 <strong style="font-size:0.8rem; color:var(--text-secondary);">🧩 Tipo de reto:</strong>
-                <button class="btn ${montosSimState.qTypeFilter === 'MIXED' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'MIXED')">🎲 Mixto (Todo)</button>
-                <button class="btn ${montosSimState.qTypeFilter === 'DUEL_BS' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'DUEL_BS')">🆚 Duelo: ¿Bienes vs. Servicios?</button>
-                <button class="btn ${montosSimState.qTypeFilter === 'RANGES' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'RANGES')">📏 ¿De qué monto a qué monto?</button>
-                <button class="btn ${montosSimState.qTypeFilter === 'CASES' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'CASES')">🧾 Casos Reales en S/</button>
+                <button class="btn ${montosSimState.qTypeFilter === 'MIXED' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'MIXED')">🎲 Mixto</button>
+                <button class="btn ${montosSimState.qTypeFilter === 'DUEL_BS' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'DUEL_BS')">🆚 Bienes vs. Servicios</button>
+                <button class="btn ${montosSimState.qTypeFilter === 'DUEL_OBRAS' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'DUEL_OBRAS')">🏗️🆚 Obras vs. Consultoría</button>
+                <button class="btn ${montosSimState.qTypeFilter === 'RANGES' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'RANGES')">📏 Rangos Exactos</button>
+                <button class="btn ${montosSimState.qTypeFilter === 'CASES' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'CASES')">🧾 Casos en S/</button>
               </div>
               <span style="font-size:0.8rem; color:var(--text-muted); font-weight:700;">
-                ${totalPoolCount} pregunta(s) activas · Opciones siempre aleatorias 🔀
+                ${totalPoolCount} preg. · 💾 Hist. guardado: ${(state.montosStats && state.montosStats.correct) || 0}/${(state.montosStats && state.montosStats.solved) || 0}
               </span>
             </div>
           </div>
 
           ${guideBlockHtml}
           ${mainCardHtml}
+        </div>
+      `;
+    } else if (topesActiveTab === 'DOCS_PAY') {
+      if (!docsPayState.deck || !docsPayState.deck.length) initDocsPayDeck();
+      const dq = docsPayState.deck[docsPayState.pos] || null;
+      const dSel = docsPayState.selected;
+      const dOk = dq && dSel === dq.correct;
+      const dLetters = ['A', 'B', 'C', 'D'];
+      const dChosenObj = dq && dSel ? dq.options.find(o => o.text === dSel) : null;
+      const dWinObj = dq ? dq.options.find(o => o.text === dq.correct) : null;
+
+      tabBodyHtml = `
+        <div class="question-box" style="border-top:5px solid #ec4899;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+              <span class="pill-tag" style="background:rgba(236,72,153,0.18); color:#f472b6;">📄 SIMULACRO DE DOCUMENTOS Y MODALIDADES DE PAGO</span>
+              <h3 style="margin-top:6px; font-size:1.15rem;">EETT vs. TDR vs. Expediente Técnico · Suma Alzada, Precios Unitarios, Tarifas, Mixto y Costo Reembolsable</h3>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn ${docsPayState.filter === 'MIXED' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setDocsPayFilter('MIXED')">🎲 Todo (${DOCS_PAY_ITEMS.length})</button>
+              <button class="btn ${docsPayState.filter === 'DOCS' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setDocsPayFilter('DOCS')">📄 Solo Documentos</button>
+              <button class="btn ${docsPayState.filter === 'PAY' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setDocsPayFilter('PAY')">💳 Solo Pagos</button>
+            </div>
+          </div>
+
+          <details class="siglas-helper-box" style="border-color:rgba(236,72,153,0.35); background:rgba(236,72,153,0.06);">
+            <summary class="siglas-helper-summary" style="color:#f472b6;">
+              <span>📚 Guía Rápida: Documentos Técnicos vs. Modalidades de Pago (Ley N° 32069)</span>
+              <span class="pill-tag" style="background:rgba(236,72,153,0.2); color:#f472b6;">Toca para ver / ocultar</span>
+            </summary>
+            <div class="montos-guide-grid">
+              <div class="montos-guide-card" style="border-left:4px solid #38bdf8;">
+                <h4 style="color:#38bdf8; margin-bottom:6px;">📄 DOCUMENTO SEGÚN EL OBJETO</h4>
+                <div>• <strong>Bienes:</strong> <strong>EETT</strong> (Especificaciones Técnicas).</div>
+                <div>• <strong>Servicios y Consultorías:</strong> <strong>TDR</strong> (Términos de Referencia).</div>
+                <div>• <strong>Ejecución de Obras:</strong> <strong>Expediente Técnico de Obra</strong>.</div>
+                <div>• <strong>SIE:</strong> <strong>Ficha Técnica</strong> (Perú Compras) · <strong>Marca preexistente:</strong> <strong>Compatibilización (AGA)</strong>.</div>
+              </div>
+              <div class="montos-guide-card" style="border-left:4px solid #f59e0b;">
+                <h4 style="color:#fbbf24; margin-bottom:6px;">💳 MODALIDADES DE PAGO (D.S. 009-2025-EF)</h4>
+                <div>• <strong>Suma Alzada:</strong> Cantidades y calidades 100% definidas (monto fijo).</div>
+                <div>• <strong>Precios Unitarios:</strong> Cantidades exactas desconocidas (pago según ejecución real).</div>
+                <div>• <strong>Tarifas:</strong> Por hora/día/mes (típico en Supervisión de Obras).</div>
+                <div>• <strong>Pago Mixto:</strong> Combina modalidades (o instalación &gt; 10%) · <strong>Costo Reembolsable:</strong> Costo real acreditado + utilidad.</div>
+              </div>
+            </div>
+          </details>
+
+          ${dq ? `
+            <div class="question-meta-bar">
+              <div>
+                <span class="pill-tag" style="background:rgba(236,72,153,0.2); color:#f472b6;">RETO ${docsPayState.pos + 1} DE ${docsPayState.deck.length}</span>
+                <span class="pill-tag gold" style="margin-left:6px;">${escapeHtml(dq.badge)}</span>
+              </div>
+              <div style="font-weight:800; color:#f59e0b;">🔥 Racha: ${docsPayState.streak} · ✅ Aciertos: ${docsPayState.correct}/${docsPayState.solved}</div>
+            </div>
+            <div class="question-stem" style="font-size:1.08rem; margin-bottom:12px;">${escapeHtml(dq.prompt)}</div>
+            ${renderSiglasHelperHtml(`${dq.prompt} ${dq.rule}`, '🔤 Siglas en esta pregunta')}
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+              ${dq.options.map((optItem, idx) => {
+                let cls = 'option-btn';
+                let msg = '';
+                if (dSel !== null) {
+                  if (optItem.text === dq.correct) {
+                    cls += ' correct';
+                    msg = `<div class="option-inline-feedback feedback-correct" style="margin-top:8px;"><strong>${dSel === optItem.text ? '🎉 ¡ACERTASTE!' : '✅ CORRECTA'}</strong><br/>${escapeHtml(optItem.why)}</div>`;
+                  } else if (optItem.text === dSel && !dOk) {
+                    cls += ' wrong';
+                    msg = `<div class="option-inline-feedback feedback-user-wrong" style="margin-top:8px;"><strong>❌ TU ELECCIÓN · ¿Por qué NO?</strong><br/>${escapeHtml(optItem.why)}</div>`;
+                  } else {
+                    msg = `<div class="option-inline-feedback feedback-other-wrong" style="margin-top:8px;"><strong>🚫 ¿Por qué NO?:</strong> ${escapeHtml(optItem.why)}</div>`;
+                  }
+                }
+                return `
+                  <button class="${cls}" style="flex-direction:column; align-items:stretch;" onclick="answerDocsPay(${idx})">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;">
+                      <span class="option-letter">${dLetters[idx] || idx + 1}</span>
+                      <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(optItem.text)}</span>
+                    </div>
+                    ${msg}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+            ${dSel !== null ? `
+              <div class="explanation-box" style="margin-top:16px; border-left:5px solid ${dOk ? '#10b981' : '#ef4444'};">
+                <div style="font-weight:800; color:${dOk ? '#34d399' : '#f87171'}; margin-bottom:6px;">
+                  ${dOk ? '🎉 ¡CORRECTO!' : `❌ CORRECCIÓN: La respuesta correcta es «${escapeHtml(dq.correct)}».`}
+                </div>
+                ${!dOk && dChosenObj ? `<div style="margin-bottom:4px;"><strong>🔴 Tu elección:</strong> ${escapeHtml(dChosenObj.why)}</div>` : ''}
+                ${dWinObj ? `<div style="margin-bottom:4px;"><strong>🟢 Motivo:</strong> ${escapeHtml(dWinObj.why)}</div>` : ''}
+                <div><strong>📌 Regla clave:</strong> ${escapeHtml(dq.rule)}</div>
+                <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+                  <button class="btn btn-primary" onclick="nextDocsPay()">Siguiente Reto →</button>
+                </div>
+              </div>
+            ` : ''}
+          ` : ''}
+        </div>
+      `;
+    } else if (topesActiveTab === 'TIMELINE_DAYS') {
+      if (!timelineDaysState.poolOrder.length) initSeqPuzzle();
+      if (!timelineDaysState.dateDeck.length) initDateChallengesDeck();
+      const curSeq = getSeqObj();
+      const availablePool = timelineDaysState.poolOrder.filter(idx => !timelineDaysState.placedIndices.includes(idx));
+      const allPlaced = timelineDaysState.placedIndices.length === curSeq.steps.length;
+      const seqRightCount = timelineDaysState.seqChecked
+        ? curSeq.steps.filter((_, i) => timelineDaysState.placedIndices[i] === i).length
+        : 0;
+
+      const selectedRule = DATE_CALC_RULES.find(r => r.id === timelineDaysState.calcRuleId) || DATE_CALC_RULES[0];
+      const calcOut = computeBusinessOrCalDeadline(timelineDaysState.calcDate, selectedRule.days, selectedRule.isBusiness);
+      const dcQ = timelineDaysState.dateDeck[timelineDaysState.datePos] || null;
+      const dcSel = timelineDaysState.dateSelected;
+      const dcOk = dcQ && dcSel === dcQ.correct;
+      const dcLetters = ['A', 'B', 'C', 'D'];
+
+      tabBodyHtml = `
+        <div class="question-box" style="border-top:5px solid #06b6d4;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
+            <div>
+              <span class="pill-tag" style="background:rgba(6,182,212,0.18); color:#22d3ee;">🗓️ SECUENCIA DEL PROCESO & CALCULADOR DE FECHAS HÁBILES</span>
+              <h3 style="margin-top:6px; font-size:1.15rem;">Domina el orden exacto de cada fase y aprende a contar días hábiles vs. calendario sobre fechas reales</h3>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="btn ${timelineDaysState.subTab === 'SEQ' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setTimelineSubTab('SEQ')">
+                🧩 A. Ordenar Secuencia del Proceso
+              </button>
+              <button class="btn ${timelineDaysState.subTab === 'DATES' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setTimelineSubTab('DATES')">
+                📅 B. Calculador y Retos de Fechas
+              </button>
+            </div>
+          </div>
+
+          ${timelineDaysState.subTab === 'SEQ' ? `
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+              ${PROCESS_SEQUENCES.map(s => `
+                <button class="btn ${s.id === curSeq.id ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="selectSeqPhase('${s.id}')">
+                  ${escapeHtml(s.title.split(':')[0])}
+                </button>
+              `).join('')}
+              <button class="btn btn-outline btn-sm" onclick="selectSeqPhase('${curSeq.id}')">🔀 Reiniciar y Mezclar</button>
+            </div>
+
+            <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #22d3ee; margin-bottom:16px;">
+              <div style="font-weight:800; font-size:1.02rem;">${escapeHtml(curSeq.title)}</div>
+              <div style="font-size:0.85rem; color:var(--text-secondary);">${escapeHtml(curSeq.subtitle)} Toca cada paso en el orden correcto (1 → ${curSeq.steps.length}).</div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
+              <div>
+                <h4 style="margin-bottom:8px; color:#fbbf24;">1️⃣ Pasos disponibles (toca para ordenar):</h4>
+                <div class="seq-step-pool">
+                  ${availablePool.length ? availablePool.map(stepIdx => `
+                    <button class="seq-chip-btn" onclick="pickSeqStep(${stepIdx})">
+                      <span class="seq-order-badge">+</span>
+                      <span>${escapeHtml(curSeq.steps[stepIdx].replace(/^\d+\.\s*/, ''))}</span>
+                    </button>
+                  `).join('') : `<div style="padding:14px; border:1px dashed var(--border-color); border-radius:10px; color:var(--text-muted); font-size:0.85rem;">Todos los pasos fueron colocados. ${timelineDaysState.seqChecked ? 'Revisa tu resultado a la derecha.' : 'Presiona «Verificar Secuencia».'}</div>`}
+                </div>
+              </div>
+
+              <div>
+                <h4 style="margin-bottom:8px; color:#34d399;">2️⃣ Tu secuencia armada (${timelineDaysState.placedIndices.length}/${curSeq.steps.length}):</h4>
+                <div class="seq-answer-slot">
+                  ${timelineDaysState.placedIndices.length ? timelineDaysState.placedIndices.map((stepIdx, pos) => {
+                    const isSlotRight = timelineDaysState.seqChecked && stepIdx === pos;
+                    const clsExtra = timelineDaysState.seqChecked ? (isSlotRight ? ' seq-ok' : ' seq-bad') : '';
+                    return `
+                      <button class="seq-chip-btn${clsExtra}" onclick="removePlacedSeqStep(${pos})" title="${timelineDaysState.seqChecked ? '' : 'Toca para devolver paso'}">
+                        <span class="seq-order-badge">${pos + 1}°</span>
+                        <span style="flex:1;">${escapeHtml(curSeq.steps[stepIdx].replace(/^\d+\.\s*/, ''))}</span>
+                        <span>${timelineDaysState.seqChecked ? (isSlotRight ? '✅' : `❌ (era ${stepIdx + 1}°)`) : '↩️'}</span>
+                      </button>
+                    `;
+                  }).join('') : `<div style="padding:14px; border:1px dashed var(--border-color); border-radius:10px; color:var(--text-muted); font-size:0.85rem;">Aún no colocas pasos. Toca primero el paso inicial de la izquierda.</div>`}
+                </div>
+                <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+                  <button class="btn btn-primary" ${!allPlaced || timelineDaysState.seqChecked ? 'disabled' : ''} onclick="checkSeqOrder()">
+                    ✅ Verificar Secuencia
+                  </button>
+                  <button class="btn btn-outline" onclick="selectSeqPhase('${curSeq.id}')">🔄 Volver a Intentar</button>
+                </div>
+              </div>
+            </div>
+
+            ${timelineDaysState.seqChecked ? `
+              <div class="explanation-box" style="margin-top:16px; border-left:5px solid ${seqRightCount === curSeq.steps.length ? '#10b981' : '#f59e0b'};">
+                <div style="font-weight:800; font-size:1.02rem; margin-bottom:8px; color:${seqRightCount === curSeq.steps.length ? '#34d399' : '#fbbf24'};">
+                  ${seqRightCount === curSeq.steps.length ? '🎉 ¡SECUENCIA PERFECTA!' : `📊 Obtuviste ${seqRightCount} de ${curSeq.steps.length} posiciones correctas.`}
+                </div>
+                <div style="font-size:0.86rem; line-height:1.6;">
+                  <strong>Orden oficial completo:</strong><br/>
+                  ${curSeq.steps.map(st => `<div>• ${escapeHtml(st)}</div>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+          ` : `
+            <div style="background:var(--bg-elevated); border:1px solid var(--border-color); border-radius:12px; padding:16px; margin-bottom:20px;">
+              <h4 style="color:#22d3ee; margin-bottom:10px;">📆 Calculador Visual de Vencimiento de Plazos (sin contar feriados)</h4>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+                <div>
+                  <label style="font-size:0.8rem; font-weight:700; color:var(--text-secondary);">Fecha de notificación / acto:</label>
+                  <input type="date" class="control-input" style="width:100%; margin-top:4px;" value="${escapeHtml(timelineDaysState.calcDate)}" onchange="updatePlazoCalc('calcDate', this.value)" />
+                </div>
+                <div>
+                  <label style="font-size:0.8rem; font-weight:700; color:var(--text-secondary);">Acto / Plazo legal OECE:</label>
+                  <select class="control-select" style="width:100%; margin-top:4px;" onchange="updatePlazoCalc('calcRuleId', this.value)">
+                    ${DATE_CALC_RULES.map(r => `<option value="${r.id}" ${r.id === timelineDaysState.calcRuleId ? 'selected' : ''}>${escapeHtml(r.label)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              ${calcOut ? `
+                <div style="margin-top:14px; padding:12px; border-radius:10px; background:var(--bg-surface); border:1px solid var(--border-color);">
+                  <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:0.9rem;">
+                    <span>📌 Acto notificado: <strong>${escapeHtml(calcOut.startStr)}</strong></span>
+                    <span style="color:#34d399; font-weight:900;">🎯 Vence el: ${escapeHtml(calcOut.endStr)} (${selectedRule.days} días ${selectedRule.isBusiness ? 'HÁBILES' : 'CALENDARIO'})</span>
+                  </div>
+                  <div class="cal-day-strip">
+                    ${calcOut.timeline.map(d => `
+                      <div class="cal-day-pill ${d.isEnd ? 'is-end' : (d.skipped ? 'is-skip' : 'is-count')}">
+                        <span>${escapeHtml(d.label)}</span>
+                        <span style="font-size:0.68rem; color:${d.isEnd ? '#34d399' : (d.skipped ? 'var(--text-muted)' : '#38bdf8')}">${escapeHtml(d.tag)}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                  <div style="font-size:0.76rem; color:var(--text-muted); margin-top:8px;">
+                    ℹ️ El cómputo inicia al día siguiente. Si hubiera feriados oficiales o días no laborables declarados en medio, recórrelo 1 día hábil adicional por cada feriado.
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+
+            ${dcQ ? `
+              <div class="question-meta-bar">
+                <div>
+                  <span class="pill-tag" style="background:rgba(6,182,212,0.2); color:#22d3ee;">RETO DE FECHAS ${timelineDaysState.datePos + 1} DE ${timelineDaysState.dateDeck.length}</span>
+                  <span class="pill-tag gold" style="margin-left:6px;">${escapeHtml(dcQ.badge)}</span>
+                </div>
+              </div>
+              <div class="question-stem" style="font-size:1.08rem; margin-bottom:12px;">${escapeHtml(dcQ.prompt)}</div>
+              ${renderSiglasHelperHtml(`${dcQ.prompt} ${dcQ.rule}`, '🔤 Siglas en este reto')}
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:12px;">
+                ${dcQ.options.map((optItem, idx) => {
+                  let cls = 'option-btn';
+                  let msg = '';
+                  if (dcSel !== null) {
+                    if (optItem.text === dcQ.correct) {
+                      cls += ' correct';
+                      msg = `<div class="option-inline-feedback feedback-correct" style="margin-top:8px;"><strong>${dcSel === optItem.text ? '🎉 ¡EXACTO!' : '✅ FECHA CORRECTA'}</strong><br/>${escapeHtml(optItem.why)}</div>`;
+                    } else if (optItem.text === dcSel && !dcOk) {
+                      cls += ' wrong';
+                      msg = `<div class="option-inline-feedback feedback-user-wrong" style="margin-top:8px;"><strong>❌ NO ES ESTA · ¿Por qué?</strong><br/>${escapeHtml(optItem.why)}</div>`;
+                    } else {
+                      msg = `<div class="option-inline-feedback feedback-other-wrong" style="margin-top:8px;"><strong>🚫 ¿Por qué NO?:</strong> ${escapeHtml(optItem.why)}</div>`;
+                    }
+                  }
+                  return `
+                    <button class="${cls}" style="flex-direction:column; align-items:stretch;" onclick="answerDateChallenge(${idx})">
+                      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;">
+                        <span class="option-letter">${dcLetters[idx] || idx + 1}</span>
+                        <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(optItem.text)}</span>
+                      </div>
+                      ${msg}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              ${dcSel !== null ? `
+                <div class="explanation-box" style="margin-top:14px; border-left:5px solid ${dcOk ? '#10b981' : '#ef4444'};">
+                  <div><strong>📌 Regla de cómputo:</strong> ${escapeHtml(dcQ.rule)}</div>
+                  <div style="margin-top:10px; display:flex; justify-content:flex-end;">
+                    <button class="btn btn-primary btn-sm" onclick="nextDateChallenge()">Siguiente Caso de Fecha →</button>
+                  </div>
+                </div>
+              ` : ''}
+            ` : ''}
+          `}
         </div>
       `;
     } else if (topesActiveTab === 'GAME') {
@@ -5607,19 +6713,22 @@
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
           <button class="btn btn-primary" style="background:#f59e0b; color:#0f172a; font-weight:800;" onclick="setTopesTab('MONTOS_SIM')">
-            💰 Simulacro Montos (Bienes y Serv.)
+            💰 Montos (Bienes, Serv. y Obras)
+          </button>
+          <button class="btn btn-primary" style="background:#ec4899; font-weight:800;" onclick="setTopesTab('DOCS_PAY')">
+            📄 Documentos y Pagos
+          </button>
+          <button class="btn btn-primary" style="background:#06b6d4; color:#0f172a; font-weight:800;" onclick="setTopesTab('TIMELINE_DAYS')">
+            🗓️ Secuencia y Fechas
           </button>
           <button class="btn btn-primary" style="background:#ef4444" onclick="setTopesTab('EXPRESS5')">
             🚨 Repaso 5 Min Pre-Examen
           </button>
           <button class="btn btn-outline" onclick="setTopesTab('POCKET')">
-            🖨️ Mi Resumen de Bolsillo (1 Hoja PDF)
+            🖨️ Resumen PDF
           </button>
           <button class="btn btn-primary" style="background:#10b981" onclick="practiceTopesBank()">
             🧠 Practicar las ${topesPoolCount} Preguntas de Topes →
-          </button>
-          <button class="btn btn-gold" onclick="switchView('simulator'); startExam(25, 40, 'TOPES_CASUISTICA', 'Simulacro Especial de Topes y Casuísticas')">
-            ⏱️ Simulacro de Topes (25 preg.)
           </button>
         </div>
       </div>
@@ -5629,34 +6738,40 @@
           🎚️ 1. Regla Visual y Termómetro
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'MONTOS_SIM' ? 'active' : ''}" onclick="setTopesTab('MONTOS_SIM')">
-          💰 2. Simulacro Montos (Bienes y Serv.)
+          💰 2. Simulacro Montos (B/S y Obras)
+        </button>
+        <button class="topes-tab-btn ${topesActiveTab === 'DOCS_PAY' ? 'active' : ''}" onclick="setTopesTab('DOCS_PAY')">
+          📄 3. Documentos y Pagos
+        </button>
+        <button class="topes-tab-btn ${topesActiveTab === 'TIMELINE_DAYS' ? 'active' : ''}" onclick="setTopesTab('TIMELINE_DAYS')">
+          🗓️ 4. Secuencia y Fechas Hábiles
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'GAME' ? 'active' : ''}" onclick="setTopesTab('GAME')">
-          🎮 3. Juego Relámpago
+          🎮 5. Juego Relámpago
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'LADDERS' ? 'active' : ''}" onclick="setTopesTab('LADDERS')">
-          🗺️ 4. Las 4 Escaleras Visuales
+          🗺️ 6. Las 4 Escaleras Visuales
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'LAB' ? 'active' : ''}" onclick="setTopesTab('LAB')">
-          🧪 5. Laboratorio (3 Pasos)
+          🧪 7. Laboratorio (3 Pasos)
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'TRAPS' ? 'active' : ''}" onclick="setTopesTab('TRAPS')">
-          🕵️ 6. Caza-Trampas
+          🕵️ 8. Caza-Trampas
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'TREES' ? 'active' : ''}" onclick="setTopesTab('TREES')">
-          🌳 7. Árboles de Decisión
+          🌳 9. Árboles de Decisión
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'POCKET' ? 'active' : ''}" onclick="setTopesTab('POCKET')">
-          📄 8. Resumen PDF de Bolsillo
+          📄 10. Resumen PDF de Bolsillo
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'DAYS' ? 'active' : ''}" onclick="setTopesTab('DAYS')">
-          📅 9. ¿Hábiles o Calendario?
+          📅 11. ¿Hábiles o Calendario?
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'ACTORS' ? 'active' : ''}" onclick="setTopesTab('ACTORS')">
-          🏛️ 10. ¿Quién Aprueba Qué?
+          🏛️ 12. ¿Quién Aprueba Qué?
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'EXPRESS5' ? 'active' : ''}" onclick="setTopesTab('EXPRESS5')">
-          🚨 11. Repaso 5 Minutos
+          🚨 13. Repaso 5 Minutos
         </button>
       </div>
 

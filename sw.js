@@ -1,4 +1,4 @@
-const CACHE_NAME = 'oece-32069-v8';
+const CACHE_NAME = 'oece-32069-v9';
 const ASSETS = [
   './',
   './index.html',
