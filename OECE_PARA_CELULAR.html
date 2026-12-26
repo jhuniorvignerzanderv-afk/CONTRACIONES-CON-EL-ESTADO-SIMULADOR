@@ -1562,6 +1562,76 @@ body {
   }
 }
 
+/* ==========================================
+   SIMULACRO INTERACTIVO DE MONTOS Y RANGOS
+   ========================================== */
+.montos-control-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+.montos-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.montos-pill-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.montos-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  padding: 12px 14px 14px;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-color);
+}
+.montos-guide-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 0.83rem;
+  line-height: 1.5;
+}
+.montos-amount-hero {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-weight: 900;
+  font-size: 0.96rem;
+  margin-bottom: 10px;
+}
+.montos-progress-track {
+  width: 100%;
+  height: 8px;
+  background: var(--bg-elevated);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  margin: 10px 0 16px;
+}
+.montos-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #10b981, #38bdf8);
+  transition: width 0.25s ease;
+}
+
 </style>
 </head>
 <body>
@@ -19567,6 +19637,9 @@ window.OECE_SIGLAS = [
           <button class="btn btn-primary" style="background:#8b5cf6" onclick="switchView('topes')">
             🎯 3. Simulador de Topes y Casuísticas
           </button>
+          <button class="btn btn-primary" style="background:#f59e0b; color:#0f172a; font-weight:800;" onclick="openMontosSimulacro()">
+            💰 Simulacro de Montos (Bienes y Servicios)
+          </button>
           <button class="btn btn-primary" style="background:#0284c7" onclick="switchView('simulator'); startExam(35, 50, 'EXTERNAL_SIM', '🌐 Simulacro Portales Externos OECE / SICAN 2026')">
             🌐 4. Simulacro Fijas Portales Externos OECE
           </button>
@@ -20646,6 +20719,17 @@ window.OECE_SIGLAS = [
               </div>
               <button class="btn btn-primary" style="width:100%; background:#0284c7" onclick="startExam(35, 50, 'EXTERNAL_SIM', '🌐 Simulacro Portales Externos OECE / SICAN')">
                 Iniciar Simulacro Externo (35) →
+              </button>
+            </div>
+
+            <div class="module-card" style="border:2px solid #f59e0b; background:linear-gradient(135deg, rgba(245,158,11,0.12), transparent);">
+              <div>
+                <span class="pill-tag gold">💰 Bienes vs. Servicios</span>
+                <h3 style="margin-top:8px;">Simulacro de Montos y Rangos (LP/CP Abreviada)</h3>
+                <p class="module-desc" style="margin-top:6px;">Identifica <strong>de qué monto a qué monto</strong> corresponde Licitación Pública Abreviada, Concurso Público Abreviado, Ordinarios, Comparación de Precios, SIE y Contrato Menor.</p>
+              </div>
+              <button class="btn btn-gold" style="width:100%" onclick="openMontosSimulacro()">
+                Practicar Montos Bienes y Serv. →
               </button>
             </div>
 
@@ -22788,8 +22872,705 @@ window.OECE_SIGLAS = [
     renderTopesSimulator();
   };
 
+  // ==========================================
+  // 7B. SIMULACRO INTERACTIVO DE MONTOS Y RANGOS (BIENES Y SERVICIOS)
+  // ==========================================
+  let montosSimState = {
+    uitYear: '2025',      // '2025' (UIT S/ 5,350 -> 8 UIT = S/ 42,800) | '2026' (UIT S/ 5,500 -> 8 UIT = S/ 44,000)
+    objFilter: 'BOTH',    // 'BOTH' | 'BIENES' | 'SERVICIOS'
+    qTypeFilter: 'MIXED', // 'MIXED' | 'RANGES' | 'CASES'
+    mode: 'PRACTICE',     // 'PRACTICE' | 'EXAM'
+    deck: [],
+    pos: 0,
+    selected: null,
+    solved: 0,
+    correctCount: 0,
+    streak: 0,
+    bestStreak: 0,
+    examResults: [],
+    finishedExam: false
+  };
+
+  function getMontosUitCfg(year) {
+    if (year === '2026') {
+      return {
+        year: '2026',
+        uit: 5500,
+        uitStr: '5,500',
+        eightUit: 44000,
+        eightUitStr: '44,000',
+        fiftyUit: 275000,
+        fiftyUitStr: '275,000',
+        ordBs: 485000,
+        ordBsStr: '485,000',
+        cpMax: 100000,
+        cpMaxStr: '100,000',
+        label: 'Ley N° 32513 · Año 2026 (UIT S/ 5,500 → 8 UIT = S/ 44,000)'
+      };
+    }
+    return {
+      year: '2025',
+      uit: 5350,
+      uitStr: '5,350',
+      eightUit: 42800,
+      eightUitStr: '42,800',
+      fiftyUit: 267500,
+      fiftyUitStr: '267,500',
+      ordBs: 485000,
+      ordBsStr: '485,000',
+      cpMax: 100000,
+      cpMaxStr: '100,000',
+      label: 'Balotario OECE · Año 2025 (UIT S/ 5,350 → 8 UIT = S/ 42,800)'
+    };
+  }
+
+  function resolveMontosProc(obj, monto, cfg, specialFlag) {
+    const isServ = obj === 'SERVICIOS' || obj === 'CONSULTORIA';
+    const apelOrg = monto <= cfg.fiftyUit
+      ? `Entidad Contratante (AGA, por ser ≤ 50 UIT = S/ ${cfg.fiftyUitStr})`
+      : `Tribunal de Contrataciones Públicas - TCP (por superar 50 UIT = S/ ${cfg.fiftyUitStr})`;
+    const retNote = monto <= 480000
+      ? 'Retención 10% (Art. 114): SÍ procede para cualquier empresa (≤ S/ 480,000) y para MYPE sin tope.'
+      : 'Retención 10% (Art. 114): NO procede para empresas No-MYPE (> S/ 480,000); solo las MYPE acreditadas en REMYPE pueden solicitarla sin tope.';
+
+    if (monto <= cfg.eightUit) {
+      return {
+        proc: 'Contrato Menor',
+        rangeText: `≤ 8 UIT (Hasta S/ ${cfg.eightUitStr})`,
+        appealDays: 'No aplica apelación de selección competitiva',
+        apelOrg: 'Gestión directa por la DEC (RNP vigente, PLADICOP e impedimentos Art. 30 obligatorios)',
+        retNote: 'Exonerado de Garantía de Fiel Cumplimiento por ser ≤ 8 UIT.'
+      };
+    }
+
+    if (specialFlag === 'FICHA_SIE') {
+      const sieAppeal = monto >= cfg.ordBs ? '8 días hábiles (por cuantía ≥ S/ 485,000, Art. 304 D.S. 009-2025-EF)' : '5 días hábiles (regla general SIE)';
+      return {
+        proc: 'Subasta Inversa Electrónica (SIE)',
+        rangeText: `> 8 UIT (> S/ ${cfg.eightUitStr}) en adelante para bienes/servicios comunes con Ficha Técnica`,
+        appealDays: sieAppeal,
+        apelOrg,
+        retNote
+      };
+    }
+
+    if (specialFlag === 'INMEDIATO_CP' && obj !== 'CONSULTORIA' && monto <= cfg.cpMax) {
+      return {
+        proc: 'Comparación de Precios',
+        rangeText: `> 8 UIT (> S/ ${cfg.eightUitStr}) hasta S/ ${cfg.cpMaxStr} (disponibilidad inmediata ≤ 5 días hábiles)`,
+        appealDays: '5 días hábiles desde notificación en PLADICOP',
+        apelOrg,
+        retNote
+      };
+    }
+
+    if (monto < cfg.ordBs) {
+      const procName = isServ ? 'Concurso Público Abreviado' : 'Licitación Pública Abreviada';
+      return {
+        proc: procName,
+        rangeText: `> 8 UIT (> S/ ${cfg.eightUitStr}) y menor a S/ ${cfg.ordBsStr}`,
+        appealDays: '5 días hábiles desde notificación en PLADICOP',
+        apelOrg,
+        retNote
+      };
+    }
+
+    return {
+      proc: isServ ? 'Concurso Público (Ordinario)' : 'Licitación Pública (Ordinaria)',
+      rangeText: `Igual o mayor a S/ ${cfg.ordBsStr} (≥ S/ ${cfg.ordBsStr})`,
+      appealDays: '8 días hábiles desde notificación en PLADICOP',
+      apelOrg,
+      retNote
+    };
+  }
+
+  function formatSolesNum(n) {
+    return 'S/ ' + Number(n).toLocaleString('es-PE');
+  }
+
+  function buildMontosQuestionPool(cfg, objFilter, qTypeFilter) {
+    const eStr = cfg.eightUitStr;
+    const fStr = cfg.fiftyUitStr;
+    const oStr = cfg.ordBsStr;
+    const cStr = cfg.cpMaxStr;
+    const uStr = cfg.uitStr;
+
+    const curatedRanges = [
+      {
+        id: 'R_LP_ABREV',
+        objKind: 'BIENES',
+        qKind: 'RANGES',
+        badge: '📏 RANGO EXACTO · BIENES',
+        prompt: `En compras de BIENES (régimen UIT S/ ${uStr}), ¿de qué monto a qué monto corresponde convocar una Licitación Pública Abreviada?`,
+        correct: `Mayor a S/ ${eStr} (> 8 UIT) y menor a S/ ${oStr}`,
+        options: [
+          { text: `Mayor a S/ ${eStr} (> 8 UIT) y menor a S/ ${oStr}`, why: `¡Exacto! En BIENES, apenas superas las 8 UIT (S/ ${eStr}) y mientras el monto sea menor a S/ ${oStr} (hasta S/ 484,999.99), corresponde Licitación Pública Abreviada.` },
+          { text: `Desde S/ 1 hasta S/ ${eStr} (≤ 8 UIT)`, why: `Incorrecto: hasta S/ ${eStr} (≤ 8 UIT) no hay licitación competitiva; se tramita como Contrato Menor.` },
+          { text: `Igual o mayor a S/ ${oStr} (≥ S/ ${oStr})`, why: `Incorrecto: desde S/ ${oStr} hacia arriba ya pasa al régimen grande → Licitación Pública Ordinaria.` },
+          { text: `Mayor a S/ ${eStr} y hasta S/ ${cStr} únicamente`, why: `Incorrecto: el tope de S/ ${cStr} es para Comparación de Precios (entrega ≤ 5d hábiles); la Licitación Pública Abreviada sube hasta menos de S/ ${oStr}.` }
+        ],
+        ruleSummary: `Bienes > 8 UIT (> S/ ${eStr}) y < S/ ${oStr} = Licitación Pública Abreviada.`,
+        appealNote: `Apelación: 5 días hábiles · Si ≤ S/ ${fStr} (50 UIT) resuelve Entidad (AGA); si > S/ ${fStr} resuelve el TCP.`
+      },
+      {
+        id: 'R_LP_ORD',
+        objKind: 'BIENES',
+        qKind: 'RANGES',
+        badge: '📏 RANGO EXACTO · BIENES',
+        prompt: `¿A partir de qué monto es obligatorio convocar una Licitación Pública Ordinaria (clásica) para adquirir BIENES?`,
+        correct: `Desde igual o mayor a S/ ${oStr} (≥ S/ ${oStr}) en adelante`,
+        options: [
+          { text: `Desde igual o mayor a S/ ${oStr} (≥ S/ ${oStr}) en adelante`, why: `¡Correcto! Conforme al Art. 14 de la Ley de Presupuesto y la Ley N° 32069, las compras de bienes ≥ S/ ${oStr} van por Licitación Pública Ordinaria.` },
+          { text: `Desde mayor a S/ ${eStr} (> 8 UIT)`, why: `Incorrecto: al pasar S/ ${eStr} primero entras a Licitación Pública Abreviada, hasta antes de llegar a S/ ${oStr}.` },
+          { text: `Únicamente cuando supera S/ 5,000,000`, why: `¡Trampa clásica! S/ 5,000,000 es la frontera entre LP Abreviada y LP Ordinaria para EJECUCIÓN DE OBRAS, no para Bienes.` },
+          { text: `Desde mayor a S/ ${cStr}`, why: `Incorrecto: S/ ${cStr} es el techo de Comparación de Precios; entre S/ ${cStr} y S/ 484,999 sigue siendo LP Abreviada.` }
+        ],
+        ruleSummary: `Bienes ≥ S/ ${oStr} = Licitación Pública Ordinaria.`,
+        appealNote: `Apelación: 8 días hábiles · Resuelve siempre el TCP del OECE (porque ≥ S/ ${oStr} supera ampliamente las 50 UIT = S/ ${fStr}).`
+      },
+      {
+        id: 'R_BIENES_485_EXACTO',
+        objKind: 'BIENES',
+        qKind: 'RANGES',
+        badge: '⚠️ FRONTERA EXACTA S/ 485,000 · BIENES',
+        prompt: `Si una entidad va a comprar bienes por exactamente S/ ${oStr}, ¿a qué procedimiento pertenece ese monto exacto según el Art. 14 de la Ley de Presupuesto?`,
+        correct: `Licitación Pública Ordinaria (porque rige desde igual o mayor a S/ ${oStr})`,
+        options: [
+          { text: `Licitación Pública Ordinaria (porque rige desde igual o mayor a S/ ${oStr})`, why: `¡Correcto! La norma fija Licitación Pública Ordinaria para montos IGUALES o mayores a S/ ${oStr}; la Abreviada llega solo hasta menos de S/ ${oStr}.` },
+          { text: `Licitación Pública Abreviada (hasta S/ 500,000)`, why: `Incorrecto: la Abreviada NO llega a S/ 500,000 sino hasta menor a S/ ${oStr} (S/ 484,999.99).` },
+          { text: `Concurso Público Ordinario`, why: `Incorrecto: el Concurso Público es para Servicios o Consultorías, jamás para compra de Bienes.` },
+          { text: `Comparación de Precios`, why: `Incorrecto: Comparación de Precios tiene tope máximo de S/ ${cStr}.` }
+        ],
+        ruleSummary: `Frontera exacta: < S/ ${oStr} = Abreviada | ≥ S/ ${oStr} = Ordinaria.`,
+        appealNote: `Al entrar a Licitación Pública Ordinaria, el plazo para apelar sube de 5 a 8 días hábiles.`
+      },
+      {
+        id: 'R_CP_ABREV',
+        objKind: 'SERVICIOS',
+        qKind: 'RANGES',
+        badge: '📏 RANGO EXACTO · SERVICIOS Y CONSULTORÍAS',
+        prompt: `En SERVICIOS en general y CONSULTORÍAS (régimen UIT S/ ${uStr}), ¿de qué monto a qué monto corresponde un Concurso Público Abreviado?`,
+        correct: `Mayor a S/ ${eStr} (> 8 UIT) y menor a S/ ${oStr}`,
+        options: [
+          { text: `Mayor a S/ ${eStr} (> 8 UIT) y menor a S/ ${oStr}`, why: `¡Exacto! Servicios y consultorías que superan 8 UIT (S/ ${eStr}) y están por debajo de S/ ${oStr} van por Concurso Público Abreviado.` },
+          { text: `Igual o mayor a S/ ${oStr} (≥ S/ ${oStr})`, why: `Incorrecto: de S/ ${oStr} a más corresponde Concurso Público Ordinario, no Abreviado.` },
+          { text: `Hasta S/ ${eStr} (≤ 8 UIT)`, why: `Incorrecto: hasta S/ ${eStr} es Contrato Menor (adquisición directa por DEC, sin concurso competitivo).` },
+          { text: `Mayor a S/ ${oStr} y hasta S/ 5,000,000`, why: `Incorrecto: el tramo hasta S/ 5,000,000 aplica solo a Licitación Pública Abreviada de Obras.` }
+        ],
+        ruleSummary: `Servicios / Consultorías > 8 UIT (> S/ ${eStr}) y < S/ ${oStr} = Concurso Público Abreviado.`,
+        appealNote: `Apelación: 5 días hábiles · Si ≤ S/ ${fStr} resuelve la Entidad (AGA); si > S/ ${fStr} resuelve el TCP.`
+      },
+      {
+        id: 'R_CP_ORD',
+        objKind: 'SERVICIOS',
+        qKind: 'RANGES',
+        badge: '📏 RANGO EXACTO · SERVICIOS Y CONSULTORÍAS',
+        prompt: `¿Desde qué monto corresponde convocar un Concurso Público Ordinario para SERVICIOS en general o CONSULTORÍAS?`,
+        correct: `Igual o mayor a S/ ${oStr} (≥ S/ ${oStr})`,
+        options: [
+          { text: `Igual o mayor a S/ ${oStr} (≥ S/ ${oStr})`, why: `¡Correcto! Para servicios y consultorías, el tope ordinario empieza en igual o mayor a S/ ${oStr}.` },
+          { text: `Mayor a S/ ${cStr}`, why: `Incorrecto: pasando S/ ${cStr} (hasta S/ 484,999.99) todavía estás en Concurso Público Abreviado.` },
+          { text: `Igual o mayor a S/ 5,000,000`, why: `Incorrecto: S/ 5,000,000 es el tope de ejecución de OBRAS, nunca de servicios o consultorías.` },
+          { text: `Entre S/ ${eStr} y S/ ${oStr}`, why: `Incorrecto: ese rango intermedio pertenece al Concurso Público Abreviado, con apelación de 5 días hábiles.` }
+        ],
+        ruleSummary: `Servicios / Consultorías ≥ S/ ${oStr} = Concurso Público Ordinario.`,
+        appealNote: `Apelación: 8 días hábiles ante el Tribunal de Contrataciones Públicas (TCP del OECE).`
+      },
+      {
+        id: 'R_DIF_BS',
+        objKind: 'BOTH',
+        qKind: 'RANGES',
+        badge: '⚖️ CLAVE ANTI-CONFUSIÓN · BIENES VS. SERVICIOS',
+        prompt: `Ambos procedimientos cubren el rango «> S/ ${eStr} y < S/ ${oStr}». ¿Cuál es la regla para no confundir Licitación Pública Abreviada con Concurso Público Abreviado?`,
+        correct: `Licitación Pública Abreviada = BIENES | Concurso Público Abreviado = SERVICIOS y CONSULTORÍAS`,
+        options: [
+          { text: `Licitación Pública Abreviada = BIENES | Concurso Público Abreviado = SERVICIOS y CONSULTORÍAS`, why: `¡Regla de oro! En la Ley N° 32069 toda Licitación (ordinaria o abreviada) es para BIENES (u Obras) y todo Concurso (ordinario o abreviado) es para SERVICIOS o Consultorías.` },
+          { text: `Licitación Pública Abreviada = Servicios de limpieza | Concurso Público Abreviado = Compra de autos`, why: `Está exactamente al revés: los autos (bienes) van por Licitación y la limpieza (servicio) va por Concurso.` },
+          { text: `No existe Concurso Público Abreviado; todo entre S/ ${eStr} y S/ ${oStr} se llama Adjudicación Simplificada`, why: `¡Trampa de norma antigua! 'Adjudicación Simplificada' era de la derogada Ley 30225.` },
+          { text: `Se elige libremente cualquiera de los dos nombres según prefiera la DEC`, why: `Incorrecto: el nombre depende obligatoriamente del objeto (bienes vs. servicios/consultoría).` }
+        ],
+        ruleSummary: `Mismo rango (> 8 UIT a < S/ ${oStr}): Bienes → LP Abreviada | Servicios/Consultorías → CP Abreviado.`,
+        appealNote: `En ambos procedimientos abreviados, el plazo de apelación es de 5 días hábiles.`
+      },
+      {
+        id: 'R_CONTRATO_MENOR',
+        objKind: 'BOTH',
+        qKind: 'RANGES',
+        badge: '📏 RANGO EXACTO · CONTRATO MENOR',
+        prompt: `¿De qué monto a qué monto aplica el Contrato Menor en Bienes y Servicios bajo la UIT de S/ ${uStr}?`,
+        correct: `Desde S/ 1 hasta igual o menor a 8 UIT (≤ S/ ${eStr})`,
+        options: [
+          { text: `Desde S/ 1 hasta igual o menor a 8 UIT (≤ S/ ${eStr})`, why: `¡Exacto! 8 × S/ ${uStr} = S/ ${eStr}. Todo bien o servicio ≤ S/ ${eStr} califica como Contrato Menor (con RNP, PLADICOP e impedimentos Art. 30).` },
+          { text: `Hasta 50 UIT (≤ S/ ${fStr})`, why: `Incorrecto: 50 UIT (S/ ${fStr}) es la frontera para saber quién resuelve la APELACIÓN (AGA vs. TCP), nunca el tope de Contrato Menor.` },
+          { text: `Hasta S/ ${cStr}`, why: `Incorrecto: S/ ${cStr} es el techo de Comparación de Precios, que sí es un procedimiento competitivo.` },
+          { text: `Solo hasta 1 UIT (S/ ${uStr})`, why: `Incorrecto: el límite legal del Contrato Menor en la Ley N° 32069 es 8 UIT.` }
+        ],
+        ruleSummary: `Contrato Menor (Bienes y Servicios) = ≤ 8 UIT (≤ S/ ${eStr} con UIT S/ ${uStr}).`,
+        appealNote: `En Contratos Menores NO hay apelación competitiva ni garantía de fiel cumplimiento, pero SÍ RNP vigente y registro en PLADICOP.`
+      },
+      {
+        id: 'R_COMPARACION_PRECIOS',
+        objKind: 'BOTH',
+        qKind: 'RANGES',
+        badge: '📏 RANGO Y REQUISITO · COMPARACIÓN DE PRECIOS',
+        prompt: `¿De qué monto a qué monto aplica Comparación de Precios en Bienes y Servicios, y qué condición técnica es obligatoria?`,
+        correct: `Mayor a 8 UIT (> S/ ${eStr}) hasta S/ ${cStr}, solo si son estándar y de entrega/disponibilidad ≤ 5 días hábiles`,
+        options: [
+          { text: `Mayor a 8 UIT (> S/ ${eStr}) hasta S/ ${cStr}, solo si son estándar y de entrega/disponibilidad ≤ 5 días hábiles`, why: `¡Correcto! Además su único factor es el menor precio y nunca aplica para bienes a medida ni para consultorías.` },
+          { text: `De S/ 0 hasta S/ ${oStr} para cualquier obra o consultoría`, why: `Incorrecto: no aplica ni ≤ 8 UIT, ni por encima de S/ ${cStr}, ni tampoco para consultorías u obras.` },
+          { text: `Desde S/ ${cStr} hasta S/ ${oStr}`, why: `Incorrecto: S/ ${cStr} es su TOPE MÁXIMO, no su piso mínimo.` },
+          { text: `Sin límite de monto siempre que haya 3 cotizaciones`, why: `Incorrecto: tiene techo estricto de S/ ${cStr} y requiere entrega/ejecución ≤ 5 días hábiles.` }
+        ],
+        ruleSummary: `Comparación de Precios = > S/ ${eStr} hasta S/ ${cStr} (Bienes/Servicios estándar, entrega ≤ 5d hábiles).`,
+        appealNote: `Apelación: 5 días hábiles (resuelve la Entidad / AGA por ser ≤ 50 UIT).`
+      },
+      {
+        id: 'R_CONSULTORIA_NO_CP_PRECIOS',
+        objKind: 'SERVICIOS',
+        qKind: 'RANGES',
+        badge: '⚠️ TRAMPA DE CONSULTORÍAS VS. COMPARACIÓN DE PRECIOS',
+        prompt: `Una Entidad necesita contratar una CONSULTORÍA por S/ 80,000. ¿En qué rango cae y por qué NO puede usar Comparación de Precios aunque no supere S/ ${cStr}?`,
+        correct: `Va por Concurso Público Abreviado (> S/ ${eStr} a < S/ ${oStr}), porque las consultorías requieren evaluación técnica y no van por Comparación de Precios`,
+        options: [
+          { text: `Va por Concurso Público Abreviado (> S/ ${eStr} a < S/ ${oStr}), porque las consultorías requieren evaluación técnica y no van por Comparación de Precios`, why: `¡Exacto! Comparación de Precios evalúa solo precio para bienes/servicios estándar inmediatos (≤ 5d); las consultorías entre > 8 UIT y < S/ ${oStr} van por Concurso Público Abreviado.` },
+          { text: `Va por Comparación de Precios obligatoriamente por ser menor a S/ ${cStr}`, why: `Trampa frecuente: tener ≤ S/ ${cStr} no basta; Comparación de Precios excluye consultorías especializadas.` },
+          { text: `Va por Licitación Pública Abreviada por ser menor a S/ ${oStr}`, why: `Incorrecto: las consultorías jamás van por Licitación (que es para Bienes/Obras); van por Concurso Público Abreviado.` },
+          { text: `Va por Contrato Menor por costar menos de S/ 100,000`, why: `Incorrecto: el tope del Contrato Menor es 8 UIT (S/ ${eStr}), no S/ 100,000.` }
+        ],
+        ruleSummary: `Consultorías > S/ ${eStr} y < S/ ${oStr} = siempre Concurso Público Abreviado (no Comparación de Precios).`,
+        appealNote: `Apelación: 5 días hábiles ante la propia Entidad (AGA, porque S/ 80,000 ≤ S/ ${fStr}).`
+      },
+      {
+        id: 'R_SIE_RANGE',
+        objKind: 'BOTH',
+        qKind: 'RANGES',
+        badge: '📏 RANGO · SUBASTA INVERSA ELECTRÓNICA (SIE)',
+        prompt: `Cuando un BIEN o SERVICIO común cuenta con Ficha Técnica aprobada por Perú Compras (ej. combustible, cemento, SOAT), ¿desde qué monto y hasta qué monto se usa la Subasta Inversa Electrónica (SIE)?`,
+        correct: `Desde mayor a 8 UIT (> S/ ${eStr}) en adelante, sin límite máximo de S/ ${oStr}`,
+        options: [
+          { text: `Desde mayor a 8 UIT (> S/ ${eStr}) en adelante, sin límite máximo de S/ ${oStr}`, why: `¡Correcto! Si supera 8 UIT y tiene Ficha Técnica común aprobada, aplica SIE sin importar si cuesta S/ 120,000 o S/ 900,000 (salvo excepción sustentada por AGA).` },
+          { text: `Solo entre S/ ${eStr} y S/ ${cStr}`, why: `Incorrecto: el techo de S/ ${cStr} es de Comparación de Precios, no de la Subasta Inversa Electrónica.` },
+          { text: `Únicamente cuando supera S/ ${oStr}`, why: `Incorrecto: también se usa por debajo de S/ ${oStr}, desde que supera las 8 UIT (S/ ${eStr}).` },
+          { text: `Solo para montos menores a 8 UIT (≤ S/ ${eStr})`, why: `Incorrecto: hasta 8 UIT corresponde Contrato Menor.` }
+        ],
+        ruleSummary: `SIE (Ficha Técnica común) = > 8 UIT (> S/ ${eStr}) en adelante, sin tope de S/ ${oStr}.`,
+        appealNote: `Art. 304 D.S. 009-2025-EF: Apelación en SIE = 5 días hábiles (u 8 días hábiles si la cuantía corresponde a LP/CP ≥ S/ ${oStr}).`
+      },
+      {
+        id: 'R_RETENCION_BS',
+        objKind: 'BOTH',
+        qKind: 'RANGES',
+        badge: '📏 TOPE COMPLEMENTARIO · GARANTÍA Y RETENCIÓN EN BIENES Y SERVICIOS',
+        prompt: `En contratos de BIENES y SERVICIOS (Art. 114 D.S. N° 009-2025-EF), ¿hasta qué monto una empresa No-MYPE puede pedir retención del 10% en vez de carta fianza (y qué cambia si es MYPE)?`,
+        correct: `Hasta S/ 480,000 para No-MYPE; si el contratista es MYPE acreditada (REMYPE) aplica sin tope de monto`,
+        options: [
+          { text: `Hasta S/ 480,000 para No-MYPE; si el contratista es MYPE acreditada (REMYPE) aplica sin tope de monto`, why: `¡Ojo con ese dato de examen! El tope de LP/CP Abreviada es < S/ 485,000, pero el tope de retención 10% en B/S para No-MYPE es ≤ S/ 480,000 (y para MYPE es ilimitado).` },
+          { text: `Hasta S/ 5,000,000 para Bienes y Servicios No-MYPE`, why: `Incorrecto: S/ 5,000,000 es el límite de retención para OBRAS No-MYPE, no para Bienes y Servicios.` },
+          { text: `Solo hasta S/ ${eStr} (8 UIT)`, why: `Incorrecto: ≤ 8 UIT ni siquiera exige garantía de fiel cumplimiento.` },
+          { text: `Hasta S/ 100,000 únicamente`, why: `Incorrecto: S/ 100,000 es el tope de Comparación de Precios.` }
+        ],
+        ruleSummary: `Retención 10% en B/S: ≤ S/ 480,000 (No-MYPE) | Sin límite de monto (MYPE en REMYPE).`,
+        appealNote: `¡No confundas S/ 480,000 (tope retención 10% B/S) con S/ 485,000 (tope LP/CP Abreviada)!`
+      },
+      {
+        id: 'R_50_UIT_APELA',
+        objKind: 'BOTH',
+        qKind: 'RANGES',
+        badge: '📏 FRONTERA 50 UIT · ¿QUIÉN RESUELVE LA APELACIÓN?',
+        prompt: `Si apelan un proceso de Bienes o Servicios (régimen UIT S/ ${uStr}), ¿en qué rango resuelve la propia Entidad (AGA) y desde qué monto resuelve el Tribunal (TCP)?`,
+        correct: `Hasta S/ ${fStr} (≤ 50 UIT) resuelve la Entidad (AGA); mayor a S/ ${fStr} (> 50 UIT) resuelve el TCP`,
+        options: [
+          { text: `Hasta S/ ${fStr} (≤ 50 UIT) resuelve la Entidad (AGA); mayor a S/ ${fStr} (> 50 UIT) resuelve el TCP`, why: `¡Exacto! Recuerda Art. 74 Ley N° 32069: la frontera es 50 UIT (S/ ${fStr}). De 50 UIT para abajo resuelve la Entidad (AGA); pasando S/ ${fStr} sube al TCP.` },
+          { text: `Hasta S/ ${oStr} resuelve la Entidad y pasando S/ ${oStr} resuelve el TCP`, why: `¡Trampa clásica! S/ ${oStr} divide Abreviada vs. Ordinaria, pero el salto al TCP ocurre mucho antes: al pasar 50 UIT (S/ ${fStr}).` },
+          { text: `Todas las apelaciones sin importar el monto las resuelve el TCP`, why: `Incorrecto: los procesos ≤ 50 UIT se quedan en la propia Entidad (resuelve la AGA).` },
+          { text: `Todas las apelaciones las resuelve el Comité de Selección`, why: `Prohibido: el Comité jamás resuelve apelaciones sobre sus propias decisiones.` }
+        ],
+        ruleSummary: `Competencia Apelación (Art. 74): ≤ 50 UIT (≤ S/ ${fStr}) = AGA | > 50 UIT (> S/ ${fStr}) = TCP.`,
+        appealNote: `Por ejemplo, una LP Abreviada de S/ 320,000 es Abreviada (apelas en 5 días hábiles), pero como pasa de 50 UIT, ¡la resuelve el TCP!`
+      },
+      {
+        id: 'D_DUEL_250K',
+        objKind: 'BOTH',
+        qKind: 'DUEL_BS',
+        amountDisplay: 'S/ 250,000 (Bienes vs. Servicios)',
+        badge: '🆚 DUELO BIENES VS. SERVICIOS · MISMO MONTO',
+        prompt: `Una Entidad tiene dos compras por EXACTAMENTE S/ 250,000 cada una: 1) Compra de computadoras (Bienes), y 2) Servicio de vigilancia (Servicios). ¿Qué procedimiento va en cada una?`,
+        correct: `1) Computadoras = Licitación Pública Abreviada | 2) Vigilancia = Concurso Público Abreviado`,
+        options: [
+          { text: `1) Computadoras = Licitación Pública Abreviada | 2) Vigilancia = Concurso Público Abreviado`, why: `¡Exacto! Recuerda la regla de oro: los montos son los mismos (> S/ ${eStr} y < S/ ${oStr}), pero BIENES siempre lleva «Licitación» y SERVICIOS siempre lleva «Concurso».` },
+          { text: `1) Computadoras = Concurso Público Abreviado | 2) Vigilancia = Licitación Pública Abreviada`, why: `¡Trampa clásica! Invertiste los nombres: Licitación es para Bienes y Concurso es para Servicios.` },
+          { text: `Ambos van por Licitación Pública Abreviada porque tienen el mismo monto`, why: `Incorrecto: solo comparten el tramo de monto; el nombre cambia obligatoriamente porque uno es Bien y el otro es Servicio.` },
+          { text: `Ambos van por Comparación de Precios`, why: `Incorrecto: Comparación de Precios tiene tope máximo de S/ ${cStr}, y aquí ambos cuestan S/ 250,000.` }
+        ],
+        ruleSummary: `Mismo monto (S/ 250,000): Bienes → Licitación Pública Abreviada | Servicios → Concurso Público Abreviado.`,
+        appealNote: `En los dos casos se apela en 5 días hábiles y, como S/ 250,000 es ≤ 50 UIT (S/ ${fStr}), en ambos resuelve la Entidad (AGA).`
+      },
+      {
+        id: 'D_DUEL_600K',
+        objKind: 'BOTH',
+        qKind: 'DUEL_BS',
+        amountDisplay: 'S/ 600,000 (Bienes vs. Servicios)',
+        badge: '🆚 DUELO BIENES VS. SERVICIOS · ≥ S/ 485,000',
+        prompt: `Compara dos requerimientos de S/ 600,000 cada uno: A) Compra de camionetas (Bienes) vs. B) Servicio de limpieza hospitalaria (Servicios). ¿En qué coinciden y en qué se diferencian?`,
+        correct: `Coinciden en que ≥ S/ ${oStr} va al régimen ordinario (8d háb. para apelar ante el TCP), pero Bienes = Licitación Pública y Servicios = Concurso Público`,
+        options: [
+          { text: `Coinciden en que ≥ S/ ${oStr} va al régimen ordinario (8d háb. para apelar ante el TCP), pero Bienes = Licitación Pública y Servicios = Concurso Público`, why: `¡Perfecto! Mismo umbral (≥ S/ ${oStr}), mismo plazo de apelación (8d hábiles) y mismo TCP; lo único que cambia es Licitación (Bienes) vs. Concurso (Servicios).` },
+          { text: `A) Camionetas va por Concurso Público y B) Limpieza va por Licitación Pública`, why: `Invertido: Camionetas son Bienes (Licitación) y Limpieza es Servicio (Concurso).` },
+          { text: `Ninguno es ordinario porque para Servicios el régimen ordinario recién empieza en S/ 5,000,000`, why: `¡Trampa! El umbral de S/ 5,000,000 es solo para OBRAS. Tanto Bienes como Servicios saltan a ordinario desde S/ ${oStr}.` },
+          { text: `A) Camionetas es Licitación Pública Ordinaria, pero B) Limpieza es Concurso Público Abreviado hasta S/ 1,000,000`, why: `Incorrecto: tanto Bienes como Servicios dejan de ser abreviados exactamente en S/ ${oStr}.` }
+        ],
+        ruleSummary: `S/ 600,000 (≥ S/ ${oStr}): Bienes = Licitación Pública Ordinaria | Servicios = Concurso Público Ordinario.`,
+        appealNote: `En ambos: 8 días hábiles para apelar y resuelve el TCP del OECE (porque > 50 UIT = S/ ${fStr}).`
+      },
+      {
+        id: 'D_DUEL_ERROR_LIMPIEZA',
+        objKind: 'BOTH',
+        qKind: 'DUEL_BS',
+        amountDisplay: 'S/ 160,000 (Servicio mal tipificado)',
+        badge: '⚠️ ERROR TÍPICO · BIENES VS. SERVICIOS',
+        prompt: `Un comprador convocó una «Licitación Pública Abreviada» para contratar el servicio de seguridad y limpieza de oficinas por S/ 160,000. ¿Qué error cometió?`,
+        correct: `Confundió el objeto: S/ 160,000 es un servicio (> S/ ${eStr} y < S/ ${oStr}), por lo que debía convocar un Concurso Público Abreviado`,
+        options: [
+          { text: `Confundió el objeto: S/ 160,000 es un servicio (> S/ ${eStr} y < S/ ${oStr}), por lo que debía convocar un Concurso Público Abreviado`, why: `¡Exacto! El monto (S/ 160,000) sí está en el tramo abreviado, pero como es un SERVICIO corresponde Concurso Público Abreviado, nunca Licitación Pública Abreviada.` },
+          { text: `El error fue no usar Contrato Menor por ser menor a S/ 485,000`, why: `Incorrecto: Contrato Menor es solo hasta 8 UIT (S/ ${eStr}), no hasta S/ 485,000.` },
+          { text: `No hay error: Licitación Pública Abreviada aplica tanto a Bienes como a Servicios`, why: `¡Cuidado! Ese es el error más común: Licitación es exclusivamente para Bienes y Obras; Servicios va por Concurso.` },
+          { text: `Debió convocar Concurso Público Ordinario porque supera S/ 100,000`, why: `Incorrecto: entre > S/ ${eStr} y < S/ ${oStr} es modalidad ABREVIADA (Concurso Público Abreviado).` }
+        ],
+        ruleSummary: `Servicio por S/ 160,000 → Concurso Público Abreviado (jamás Licitación Pública Abreviada).`,
+        appealNote: `Apelación: 5 días hábiles · Por ser ≤ 50 UIT (S/ ${fStr}), resuelve la propia Entidad (AGA).`
+      },
+      {
+        id: 'D_DUEL_MISMO_NOMBRE',
+        objKind: 'BOTH',
+        qKind: 'DUEL_BS',
+        amountDisplay: '¿Cuándo llevan el mismo nombre?',
+        badge: '🆚 DUELO BIENES VS. SERVICIOS · EXCEPCIONES',
+        prompt: `¿En cuáles casos una adquisición de BIENES y una contratación de SERVICIOS sí llevan EXACTAMENTE el mismo nombre de procedimiento?`,
+        correct: `Cuando son ≤ 8 UIT (Contrato Menor), cuando son estándar inmediatos ≤ S/ ${cStr} (Comparación de Precios) o con Ficha Técnica común (SIE)`,
+        options: [
+          { text: `Cuando son ≤ 8 UIT (Contrato Menor), cuando son estándar inmediatos ≤ S/ ${cStr} (Comparación de Precios) o con Ficha Técnica común (SIE)`, why: `¡Excelente síntesis! Contrato Menor (≤ 8 UIT), Comparación de Precios (> 8 UIT a ≤ S/ ${cStr}) y SIE (> 8 UIT) usan el mismo nombre para Bienes y Servicios.` },
+          { text: `Siempre se llaman Licitación Pública Abreviada desde S/ ${eStr} hasta S/ ${oStr}`, why: `Incorrecto: en el tramo general entre > 8 UIT y < S/ ${oStr} sí se separan en Licitación Pública Abreviada (Bienes) vs. Concurso Público Abreviado (Servicios).` },
+          { text: `Nunca comparten nombre ni siquiera por debajo de 8 UIT`, why: `Incorrecto: por debajo de 8 UIT (≤ S/ ${eStr}) ambos se llaman Contrato Menor.` },
+          { text: `Solo cuando superan S/ 5,000,000`, why: `Incorrecto: S/ 5,000,000 es el tope de Obras; Bienes (LP) y Servicios (CP) siguen llamándose distinto desde S/ ${oStr}.` }
+        ],
+        ruleSummary: `Mismo nombre para Bienes y Servicios: Contrato Menor (≤ 8 UIT), Comparación de Precios (≤ S/ ${cStr} inmediato) y SIE (Ficha Técnica).`,
+        appealNote: `Fuera de esas 3 figuras: Bienes = Licitación (LP / LP Abreviada) | Servicios = Concurso (CP / CP Abreviado).`
+      },
+      {
+        id: 'D_DUEL_485_EXACTO',
+        objKind: 'BOTH',
+        qKind: 'DUEL_BS',
+        amountDisplay: 'S/ 485,000 exactos (Bienes vs. Consultoría)',
+        badge: '🆚 FRONTERA EXACTA · BIENES VS. CONSULTORÍA',
+        prompt: `En la frontera exacta de S/ ${oStr}: 1) Compra de mobiliario escolar por S/ ${oStr}, y 2) Consultoría de supervisión por S/ ${oStr}. ¿Qué corresponde?`,
+        correct: `1) Mobiliario = Licitación Pública Ordinaria | 2) Consultoría = Concurso Público Ordinario`,
+        options: [
+          { text: `1) Mobiliario = Licitación Pública Ordinaria | 2) Consultoría = Concurso Público Ordinario`, why: `¡Brillante! Desde S/ ${oStr} inclusive (≥ S/ ${oStr}) ambos entran al régimen ordinario: Bienes como Licitación Pública y Consultoría como Concurso Público.` },
+          { text: `1) Mobiliario = Licitación Pública Abreviada | 2) Consultoría = Concurso Público Abreviado`, why: `¡Trampa de límite! El Art. 14 fija la modalidad abreviada para montos MENORES a S/ ${oStr}; exactamente S/ ${oStr} ya pasa a Ordinario.` },
+          { text: `1) Concurso Público | 2) Licitación Pública`, why: `Invertiste Bienes (Licitación) con Consultoría (Concurso).` },
+          { text: `Ambos son Abreviados hasta S/ 500,000`, why: `Incorrecto: el tope legal no es S/ 500,000 sino S/ ${oStr}.` }
+        ],
+        ruleSummary: `Desde S/ ${oStr} exactos (≥ S/ ${oStr}): Bienes = LP Ordinaria | Servicios/Consultorías = CP Ordinario.`,
+        appealNote: `En ambos: apelación en 8 días hábiles directamente ante el Tribunal (TCP).`
+      },
+      {
+        id: 'D_DUEL_85K_CP_VS_CONS',
+        objKind: 'BOTH',
+        qKind: 'DUEL_BS',
+        amountDisplay: 'S/ 85,000 (Papel en stock vs. Consultoría)',
+        badge: '🆚 DUELO S/ 85,000 · BIEN INMEDIATO VS. CONSULTORÍA',
+        prompt: `Ambas compras cuestan S/ 85,000: 1) Papel bond estándar en stock con entrega en 3 días hábiles, y 2) Consultoría técnica entregada en 4 días hábiles. ¿Por qué NO usan el mismo procedimiento?`,
+        correct: `1) Papel = Comparación de Precios (bien estándar inmediato ≤ S/ ${cStr}) | 2) Consultoría = Concurso Público Abreviado (consultorías excluidas de Comparación de Precios)`,
+        options: [
+          { text: `1) Papel = Comparación de Precios (bien estándar inmediato ≤ S/ ${cStr}) | 2) Consultoría = Concurso Público Abreviado (consultorías excluidas de Comparación de Precios)`, why: `¡Exacto! Las consultorías jamás van por Comparación de Precios (requieren evaluación técnica); en ese rango (> 8 UIT y < S/ ${oStr}) van por Concurso Público Abreviado.` },
+          { text: `Ambos van por Comparación de Precios porque cuestan menos de S/ ${cStr} y demoran ≤ 5 días`, why: `¡Trampa clásica! Aunque la consultoría cueste S/ 85,000 y entregue rápido, Comparación de Precios solo aplica a bienes y servicios estándar, nunca a consultorías.` },
+          { text: `1) Licitación Pública Abreviada obligatoria | 2) Contrato Menor`, why: `Incorrecto: S/ 85,000 supera ampliamente las 8 UIT (no es Contrato Menor), y el papel estándar con entrega ≤ 5 días sí puede usar Comparación de Precios.` },
+          { text: `1) Concurso Público Abreviado | 2) Licitación Pública Abreviada`, why: `Invertiste los objetos y pasaste por alto que el papel estándar inmediato ≤ S/ ${cStr} califica a Comparación de Precios.` }
+        ],
+        ruleSummary: `≤ S/ ${cStr} inmediato: Bien/Servicio estándar → Comparación de Precios | Consultoría → Concurso Público Abreviado.`,
+        appealNote: `En ambos casos apelas en 5 días hábiles ante la Entidad (AGA, porque S/ 85,000 ≤ 50 UIT).`
+      }
+    ];
+
+    const pickRand = arr => arr[Math.floor(Math.random() * arr.length)];
+    const nearEightPlus = cfg.year === '2026' ? 45200 : 43600;
+    const exactEight = cfg.eightUit;
+
+    const dynamicCaseSpecs = [
+      { obj: 'BIENES', flag: 'NORMAL', amount: pickRand([22500, 31800, 38900]), item: 'compra de tóner y repuestos de impresora para almacén' },
+      { obj: 'BIENES', flag: 'NORMAL', amount: exactEight, item: `adquisición de sillas ergonómicas (monto límite exacto de 8 UIT en ${cfg.year})` },
+      { obj: 'BIENES', flag: 'NORMAL', amount: nearEightPlus, item: 'compra de módulos de escritorio fabricados a medida (entrega en 20 días hábiles)' },
+      { obj: 'BIENES', flag: 'INMEDIATO_CP', amount: pickRand([64000, 79000, 96000]), item: 'adquisición de papel bond comercial estándar disponible en stock con entrega inmediata en 3 días hábiles' },
+      { obj: 'BIENES', flag: 'NO_CP_ESPECIAL', amount: pickRand([72000, 89000, 95000]), item: 'confección de uniformes institucionales a medida con bordado y entrega en 30 días hábiles' },
+      { obj: 'BIENES', flag: 'NORMAL', amount: pickRand([135000, 195000, 245000]), item: 'compra de laptops corporativas con soporte técnico de 3 años' },
+      { obj: 'BIENES', flag: 'NORMAL', amount: pickRand([310000, 395000]), item: 'adquisición de equipos biomédicos de laboratorio' },
+      { obj: 'BIENES', flag: 'NORMAL', amount: 484000, item: 'compra de servidores y almacenamiento para el centro de datos (justo por debajo de S/ 485,000)' },
+      { obj: 'BIENES', flag: 'NORMAL', amount: 485000, item: 'adquisición de camionetas 4x4 (monto exacto en la frontera de S/ 485,000)' },
+      { obj: 'BIENES', flag: 'NORMAL', amount: pickRand([540000, 760000, 1250000]), item: 'compra de ambulancias urbanas equipadas' },
+      { obj: 'BIENES', flag: 'FICHA_SIE', amount: pickRand([145000, 320000, 610000]), item: 'suministro de combustible Diésel B5 S-50 que cuenta con Ficha Técnica aprobada en el listado de Perú Compras' },
+      { obj: 'SERVICIOS', flag: 'NORMAL', amount: pickRand([18500, 29000, 39500]), item: 'servicio puntual de mantenimiento preventivo de equipos de aire acondicionado' },
+      { obj: 'SERVICIOS', flag: 'NORMAL', amount: exactEight, item: `servicio de fumigación y desinfección general (monto exacto de 8 UIT en ${cfg.year})` },
+      { obj: 'SERVICIOS', flag: 'NORMAL', amount: nearEightPlus + 1200, item: 'servicio especializado de auditoría financiera por 45 días calendario' },
+      { obj: 'SERVICIOS', flag: 'INMEDIATO_CP', amount: pickRand([58000, 74000, 98000]), item: 'servicio estándar de alquiler de toldos y audio comercial con disponibilidad inmediata en 2 días hábiles' },
+      { obj: 'SERVICIOS', flag: 'NO_CP_ESPECIAL', amount: pickRand([69000, 84000]), item: 'servicio continuo de mantenimiento especializado de ascensores durante 12 meses' },
+      { obj: 'CONSULTORIA', flag: 'NO_CP_ESPECIAL', amount: pickRand([75000, 92000]), item: 'consultoría de estudio técnico especializado y plan de gestión' },
+      { obj: 'SERVICIOS', flag: 'NORMAL', amount: pickRand([165000, 230000]), item: 'servicio anual de limpieza integral de sedes administrativas' },
+      { obj: 'SERVICIOS', flag: 'NORMAL', amount: pickRand([340000, 410000]), item: 'servicio de seguridad y vigilancia institucional por 12 meses' },
+      { obj: 'SERVICIOS', flag: 'NORMAL', amount: 482000, item: 'servicio de soporte TI y mesa de ayuda anual (justo debajo de S/ 485,000)' },
+      { obj: 'SERVICIOS', flag: 'NORMAL', amount: 485000, item: 'servicio integral de mensajería y courier nacional (monto exacto S/ 485,000)' },
+      { obj: 'CONSULTORIA', flag: 'NORMAL', amount: pickRand([560000, 840000]), item: 'consultoría para la elaboración de expediente técnico y supervisión de obra' },
+      { obj: 'SERVICIOS', flag: 'FICHA_SIE', amount: pickRand([125000, 280000]), item: 'contratación de póliza SOAT que cuenta con Ficha Técnica común aprobada por Perú Compras' }
+    ];
+
+    const dynamicQuestions = dynamicCaseSpecs.map((spec, i) => {
+      const res = resolveMontosProc(spec.obj, spec.amount, cfg, spec.flag);
+      const isServSide = spec.obj === 'SERVICIOS' || spec.obj === 'CONSULTORIA';
+      const amtStr = formatSolesNum(spec.amount);
+      const objLabel = spec.obj === 'BIENES' ? 'BIENES' : (spec.obj === 'CONSULTORIA' ? 'CONSULTORÍA' : 'SERVICIOS');
+
+      const candidateOptions = [
+        {
+          text: 'Contrato Menor',
+          why: res.proc === 'Contrato Menor'
+            ? `¡Correcto! ${amtStr} es menor o igual a 8 UIT (S/ ${eStr}), por lo que se gestiona directamente por la DEC como Contrato Menor.`
+            : `No es Contrato Menor porque ${amtStr} supera el tope de 8 UIT (S/ ${eStr}).`
+        },
+        {
+          text: 'Licitación Pública Abreviada',
+          why: res.proc === 'Licitación Pública Abreviada'
+            ? `¡Correcto! Es una compra de BIENES de ${amtStr} (> S/ ${eStr} y < S/ ${oStr})${spec.flag === 'NO_CP_ESPECIAL' ? ' que NO califica a Comparación de Precios porque no es entrega estándar en ≤ 5 días hábiles' : ''}.`
+            : (isServSide
+              ? `¡Trampa de objeto! Licitación Pública Abreviada aplica SOLO a Bienes (u Obras); para ${objLabel} nunca se convoca Licitación.`
+              : (spec.amount <= cfg.eightUit
+                ? `No aplica porque ${amtStr} no supera las 8 UIT (S/ ${eStr}).`
+                : (spec.amount >= cfg.ordBs
+                  ? `No es Abreviada porque ${amtStr} es igual o mayor a S/ ${oStr}, así que ya corresponde Licitación Pública Ordinaria.`
+                  : (spec.flag === 'INMEDIATO_CP'
+                    ? `Al ser bien estándar disponible con entrega en ≤ 5 días hábiles y ≤ S/ ${cStr}, corresponde Comparación de Precios por menor precio.`
+                    : `Al contar con Ficha Técnica común aprobada por Perú Compras (> 8 UIT), corresponde Subasta Inversa Electrónica (SIE).`))))
+        },
+        {
+          text: 'Licitación Pública (Ordinaria)',
+          why: res.proc === 'Licitación Pública (Ordinaria)'
+            ? `¡Correcto! Es una compra de BIENES de ${amtStr}, que es igual o mayor a S/ ${oStr} (límite donde inicia la Licitación Pública Ordinaria).`
+            : (isServSide
+              ? `Incorrecto: Licitación Pública es solo para Bienes (u Obras); en ${objLabel} aplica Concurso Público.`
+              : (spec.flag === 'FICHA_SIE'
+                ? `Aunque supere S/ ${eStr}, al tener Ficha Técnica común de Perú Compras va por Subasta Inversa Electrónica (SIE).`
+                : `No es Ordinaria porque ${amtStr} es menor a S/ ${oStr} (debió quedar por debajo del tope ordinario).`))
+        },
+        {
+          text: 'Concurso Público Abreviado',
+          why: res.proc === 'Concurso Público Abreviado'
+            ? `¡Correcto! Es ${objLabel} por ${amtStr} (> S/ ${eStr} y < S/ ${oStr})${spec.obj === 'CONSULTORIA' ? ' — y al ser consultoría no va a Comparación de Precios' : (spec.flag === 'NO_CP_ESPECIAL' ? ' — y al requerir ejecución continua > 5 días hábiles no cabe Comparación de Precios' : '')}.`
+            : (!isServSide
+              ? `¡Trampa de objeto! Concurso Público Abreviado es SOLO para Servicios o Consultorías; para BIENES corresponde Licitación.`
+              : (spec.amount <= cfg.eightUit
+                ? `No es Concurso Abreviado porque ${amtStr} no supera las 8 UIT (S/ ${eStr}).`
+                : (spec.amount >= cfg.ordBs
+                  ? `No es Abreviado porque ${amtStr} es igual o mayor a S/ ${oStr}, así que pasa a Concurso Público Ordinario.`
+                  : (spec.flag === 'INMEDIATO_CP'
+                    ? `Al ser un servicio estándar de disponibilidad inmediata en ≤ 5 días hábiles y ≤ S/ ${cStr}, corresponde Comparación de Precios.`
+                    : `Al contar con Ficha Técnica común aprobada por Perú Compras, corresponde Subasta Inversa Electrónica (SIE).`))))
+        },
+        {
+          text: 'Concurso Público (Ordinario)',
+          why: res.proc === 'Concurso Público (Ordinario)'
+            ? `¡Correcto! Es ${objLabel} por ${amtStr} (≥ S/ ${oStr}), por lo que corresponde Concurso Público Ordinario.`
+            : (!isServSide
+              ? `Incorrecto: Concurso Público aplica a Servicios/Consultorías, nunca a compra de Bienes.`
+              : (spec.flag === 'FICHA_SIE'
+                ? `Al contar con Ficha Técnica aprobada por Perú Compras, corresponde Subasta Inversa Electrónica (SIE).`
+                : `No corresponde Ordinario porque ${amtStr} no alcanza los S/ ${oStr}.`))
+        },
+        {
+          text: 'Comparación de Precios',
+          why: res.proc === 'Comparación de Precios'
+            ? `¡Correcto! Cumple las 3 condiciones: supera 8 UIT (S/ ${eStr}), no excede S/ ${cStr} (${amtStr}), y es un bien/servicio estándar con entrega inmediata ≤ 5 días hábiles.`
+            : (spec.obj === 'CONSULTORIA'
+              ? `Incorrecto: las consultorías requieren evaluación técnica y están excluidas de Comparación de Precios.`
+              : (spec.amount > cfg.cpMax
+                ? `No aplica porque ${amtStr} supera el tope máximo de S/ ${cStr} fijado para Comparación de Precios.`
+                : (spec.amount <= cfg.eightUit
+                  ? `No aplica porque ${amtStr} es Contrato Menor (≤ 8 UIT = S/ ${eStr}).`
+                  : (spec.flag === 'FICHA_SIE'
+                    ? `Tiene Ficha Técnica común aprobada: va por Subasta Inversa Electrónica (SIE).`
+                    : `¡Trampa clásica! Aunque cuesta ≤ S/ ${cStr}, NO cumple el requisito de disponibilidad/entrega estándar ≤ 5 días hábiles.`))))
+        },
+        {
+          text: 'Subasta Inversa Electrónica (SIE)',
+          why: res.proc === 'Subasta Inversa Electrónica (SIE)'
+            ? `¡Correcto! Todo bien o servicio común > 8 UIT (${amtStr} > S/ ${eStr}) que posea Ficha Técnica aprobada por Perú Compras se contrata mediante SIE.`
+            : `No corresponde SIE porque el enunciado no señala Ficha Técnica común aprobada en el listado de Perú Compras.`
+        }
+      ];
+
+      const correctOpt = candidateOptions.find(o => o.text === res.proc);
+      const preferredOrder = isServSide
+        ? ['Concurso Público Abreviado', 'Concurso Público (Ordinario)', 'Licitación Pública Abreviada', 'Comparación de Precios', 'Contrato Menor', 'Subasta Inversa Electrónica (SIE)']
+        : ['Licitación Pública Abreviada', 'Licitación Pública (Ordinaria)', 'Concurso Público Abreviado', 'Comparación de Precios', 'Contrato Menor', 'Subasta Inversa Electrónica (SIE)'];
+      const distractors = [];
+      for (const name of preferredOrder) {
+        if (name !== res.proc && distractors.length < 3) {
+          const opt = candidateOptions.find(o => o.text === name);
+          if (opt) distractors.push(opt);
+        }
+      }
+
+      return {
+        id: `C_MONTO_${i + 1}`,
+        objKind: isServSide ? 'SERVICIOS' : 'BIENES',
+        qKind: 'CASES',
+        amountDisplay: amtStr,
+        badge: `🧾 CASO PRÁCTICO · ${objLabel}`,
+        prompt: `Una entidad pública necesita contratar ${spec.item} por un valor estimado de ${amtStr} (régimen UIT ${cfg.year}: 8 UIT = S/ ${eStr}). ¿Qué procedimiento corresponde según el monto y el objeto?`,
+        correct: res.proc,
+        options: [correctOpt].concat(distractors),
+        ruleSummary: `${objLabel} · ${amtStr} → ${res.proc} (${res.rangeText}).`,
+        appealNote: `Apelación: ${res.appealDays} · Resuelve: ${res.apelOrg} · ${res.retNote}`
+      };
+    });
+
+    const all = curatedRanges.concat(dynamicQuestions);
+    return all.filter(q => {
+      if (qTypeFilter === 'DUEL_BS') return q.qKind === 'DUEL_BS';
+      if (qTypeFilter !== 'MIXED' && q.qKind !== qTypeFilter) return false;
+      if (objFilter === 'BIENES' && q.objKind !== 'BIENES' && !(qTypeFilter !== 'CASES' && q.objKind === 'BOTH')) return false;
+      if (objFilter === 'SERVICIOS' && q.objKind !== 'SERVICIOS' && !(qTypeFilter !== 'CASES' && q.objKind === 'BOTH')) return false;
+      return true;
+    });
+  }
+
+  function initMontosDeck(customQuestions) {
+    const cfg = getMontosUitCfg(montosSimState.uitYear);
+    const basePool = Array.isArray(customQuestions) && customQuestions.length
+      ? customQuestions
+      : buildMontosQuestionPool(cfg, montosSimState.objFilter, montosSimState.qTypeFilter);
+    const shuffled = shuffleArray(basePool).map(q => Object.assign({}, q, {
+      options: shuffleArray(q.options || [])
+    }));
+    montosSimState.deck = shuffled;
+    montosSimState.pos = 0;
+    montosSimState.selected = null;
+  }
+
+  window.openMontosSimulacro = function () {
+    switchView('topes');
+    topesActiveTab = 'MONTOS_SIM';
+    initMontosDeck();
+    renderTopesSimulator();
+  };
+
+  window.setMontosOption = function (field, val) {
+    montosSimState[field] = val;
+    montosSimState.mode = 'PRACTICE';
+    montosSimState.finishedExam = false;
+    montosSimState.examResults = [];
+    initMontosDeck();
+    renderTopesSimulator();
+  };
+
+  window.startMontosExam = function () {
+    const cfg = getMontosUitCfg(montosSimState.uitYear);
+    const pool = buildMontosQuestionPool(cfg, montosSimState.objFilter, montosSimState.qTypeFilter);
+    const count = Math.min(15, pool.length);
+    const picked = shuffleArray(pool).slice(0, count).map(q => Object.assign({}, q, {
+      options: shuffleArray(q.options || [])
+    }));
+    montosSimState.mode = 'EXAM';
+    montosSimState.deck = picked;
+    montosSimState.pos = 0;
+    montosSimState.selected = null;
+    montosSimState.solved = 0;
+    montosSimState.correctCount = 0;
+    montosSimState.streak = 0;
+    montosSimState.examResults = [];
+    montosSimState.finishedExam = false;
+    renderTopesSimulator();
+  };
+
+  window.stopMontosExam = function () {
+    montosSimState.mode = 'PRACTICE';
+    montosSimState.finishedExam = false;
+    montosSimState.examResults = [];
+    initMontosDeck();
+    renderTopesSimulator();
+  };
+
+  window.resetMontosPractice = function () {
+    montosSimState.mode = 'PRACTICE';
+    montosSimState.finishedExam = false;
+    montosSimState.examResults = [];
+    initMontosDeck();
+    renderTopesSimulator();
+  };
+
+  window.answerMontosSim = function (optIdx) {
+    if (montosSimState.selected !== null) return;
+    const q = montosSimState.deck[montosSimState.pos];
+    if (!q || !q.options || !q.options[optIdx]) return;
+    const chosen = q.options[optIdx].text;
+    const isOk = chosen === q.correct;
+    montosSimState.selected = chosen;
+    montosSimState.solved++;
+    if (isOk) {
+      montosSimState.correctCount++;
+      montosSimState.streak++;
+      if (montosSimState.streak > montosSimState.bestStreak) montosSimState.bestStreak = montosSimState.streak;
+    } else {
+      montosSimState.streak = 0;
+    }
+    if (montosSimState.mode === 'EXAM') {
+      montosSimState.examResults.push({ q, chosen, isCorrect: isOk });
+    }
+    renderTopesSimulator();
+  };
+
+  window.nextMontosSim = function () {
+    if (montosSimState.mode === 'EXAM') {
+      if (montosSimState.pos + 1 >= montosSimState.deck.length) {
+        montosSimState.finishedExam = true;
+      } else {
+        montosSimState.pos++;
+        montosSimState.selected = null;
+      }
+      renderTopesSimulator();
+      return;
+    }
+    if (montosSimState.pos + 1 >= montosSimState.deck.length) {
+      initMontosDeck();
+    } else {
+      montosSimState.pos++;
+      montosSimState.selected = null;
+    }
+    renderTopesSimulator();
+  };
+
+  window.retryMontosMistakes = function () {
+    const failed = (montosSimState.examResults || []).filter(r => !r.isCorrect).map(r => r.q);
+    if (!failed.length) {
+      window.startMontosExam();
+      return;
+    }
+    montosSimState.mode = 'EXAM';
+    montosSimState.deck = shuffleArray(failed).map(q => Object.assign({}, q, {
+      options: shuffleArray(q.options || [])
+    }));
+    montosSimState.pos = 0;
+    montosSimState.selected = null;
+    montosSimState.solved = 0;
+    montosSimState.correctCount = 0;
+    montosSimState.streak = 0;
+    montosSimState.examResults = [];
+    montosSimState.finishedExam = false;
+    renderTopesSimulator();
+  };
+
   window.setTopesTab = function (tab) {
     topesActiveTab = tab;
+    if (tab === 'MONTOS_SIM' && (!montosSimState.deck || !montosSimState.deck.length)) {
+      initMontosDeck();
+    }
     renderTopesSimulator();
   };
 
@@ -22847,15 +23628,17 @@ window.OECE_SIGLAS = [
     const topesPoolCount = (window.OECE_QUESTIONS || []).filter(q => isTopeOrCasuisticaQuestion(q)).length;
 
     // Cálculos en vivo para Tab 1 (Regla Visual & Termómetro)
-    const UIT = 5350;
-    const TOPE_8_UIT = 42800;
-    const TOPE_50_UIT = 267500;
-    const TOPE_ORD_BS = 485000;
+    const activeUitCfg = getMontosUitCfg(montosSimState.uitYear);
+    const UIT = activeUitCfg.uit;
+    const TOPE_8_UIT = activeUitCfg.eightUit;
+    const TOPE_50_UIT = activeUitCfg.fiftyUit;
+    const TOPE_ORD_BS = activeUitCfg.ordBs;
     const TOPE_ORD_OBRA = 5000000;
 
     const m = topesSliderState.monto;
     const obj = topesSliderState.objeto;
     const topeOrd = obj === 'OBRAS' ? TOPE_ORD_OBRA : TOPE_ORD_BS;
+    const topeOrdLabel = obj === 'OBRAS' ? 'S/ 5,000,000' : 'S/ 485,000';
 
     let tramoNum = 1;
     let procNombre = '';
@@ -22864,28 +23647,31 @@ window.OECE_SIGLAS = [
 
     if (m <= TOPE_8_UIT) {
       tramoNum = 1;
-      procNombre = '🟢 Contrato Menor (≤ 8 UIT = S/ 42,800)';
+      procNombre = `🟢 Contrato Menor (≤ 8 UIT = S/ ${activeUitCfg.eightUitStr})`;
       plazoApelacion = 'No aplica apelación de procedimiento competitivo (adquisición directa por DEC)';
-      explicacionTramo = 'Cualquier contratación menor o igual a 8 UIT (S/ 42,800) está fuera de los procedimientos competitivos ordinarios y se gestiona como Contrato Menor.';
-    } else if (m <= topeOrd) {
+      explicacionTramo = `Cualquier contratación menor o igual a 8 UIT (S/ ${activeUitCfg.eightUitStr} con UIT S/ ${activeUitCfg.uitStr}) se gestiona directamente por la DEC como Contrato Menor (sí exige RNP vigente, registro PLADICOP e impedimentos Art. 30).`;
+    } else if (m < topeOrd) {
       tramoNum = 2;
+      const compPreciosExtra = (obj === 'BIENES' || obj === 'SERVICIOS') && m <= 100000
+        ? ' · También cabe Comparación de Precios (si es estándar con entrega inmediata ≤ 5 días hábiles)'
+        : '';
       procNombre = obj === 'SERVICIOS' || obj === 'CONSULTORIA'
         ? '🟡 Concurso Público Abreviado (CP Abreviado)'
         : '🟡 Licitación Pública Abreviada (LP Abreviada)';
       plazoApelacion = '⏱️ 5 días hábiles siguientes de notificada la buena pro en SEACE/PLADICOP';
-      explicacionTramo = `Supera las 8 UIT (S/ 42,800) pero no llega al tope ordinario (${obj === 'OBRAS' ? 'S/ 5,000,000' : 'S/ 485,000'}). Recuerda: ya NO se llama Adjudicación Simplificada.`;
+      explicacionTramo = `Supera 8 UIT (S/ ${activeUitCfg.eightUitStr}) y es menor a ${topeOrdLabel} (< ${topeOrdLabel}, hasta S/ ${(topeOrd - 1).toLocaleString('es-PE')}).${compPreciosExtra} Recuerda: ya NO se llama Adjudicación Simplificada.`;
     } else {
       tramoNum = 3;
       procNombre = obj === 'SERVICIOS' || obj === 'CONSULTORIA'
         ? '🔵 Concurso Público Ordinario (CP)'
         : '🔵 Licitación Pública Ordinaria (LP)';
       plazoApelacion = '⏱️ 8 días hábiles siguientes de notificada la buena pro en SEACE/PLADICOP';
-      explicacionTramo = `Supera el umbral de modalidad abreviada (${obj === 'OBRAS' ? 'S/ 5,000,000' : 'S/ 485,000'}), por lo que corresponde procedimiento ordinario con plazo de apelación de 8 días hábiles.`;
+      explicacionTramo = `Es igual o mayor a ${topeOrdLabel} (≥ ${topeOrdLabel}, Art. 14 Ley de Presupuesto), por lo que corresponde procedimiento ordinario con plazo de apelación de 8 días hábiles.`;
     }
 
     const organoApela = m <= TOPE_50_UIT
-      ? '🏛️ Entidad Contratante / AGA (porque es ≤ 50 UIT = S/ 267,500)'
-      : '⚖️ Tribunal de Contrataciones Públicas - TCP del OECE (porque supera 50 UIT = S/ 267,500)';
+      ? `🏛️ Entidad Contratante / AGA (porque es ≤ 50 UIT = S/ ${activeUitCfg.fiftyUitStr})`
+      : `⚖️ Tribunal de Contrataciones Públicas - TCP del OECE (porque supera 50 UIT = S/ ${activeUitCfg.fiftyUitStr})`;
 
     const garantiaMonto = Math.round(m * 0.10);
     const aplicaGarantia = m > TOPE_8_UIT;
@@ -22895,19 +23681,33 @@ window.OECE_SIGLAS = [
     if (topesActiveTab === 'SLIDER') {
       tabBodyHtml = `
         <div class="question-box" style="border-top:5px solid #38bdf8;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
             <div>
               <span class="pill-tag" style="background:rgba(56,189,248,0.18); color:#38bdf8;">🎚️ REGLA VISUAL EN TIEMPO REAL</span>
               <h3 style="margin-top:6px; font-size:1.15rem;">Mueve el deslizador o haz clic en un monto clave para ver cómo cambian las reglas</h3>
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 35000)">S/ 35,000 (6.5 UIT)</button>
-              <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 42800)">S/ 42,800 (8 UIT exactas)</button>
-              <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 180000)">S/ 180,000 (33.6 UIT)</button>
-              <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 267500)">S/ 267,500 (50 UIT exactas)</button>
-              <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 350000)">S/ 350,000 (65.4 UIT)</button>
-              <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 650000)">S/ 650,000 (Ordinario)</button>
+              <button class="btn ${montosSimState.uitYear === '2025' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('uitYear', '2025'); topesActiveTab='SLIDER'; renderTopesSimulator();">
+                📘 UIT 2025: S/ 5,350 (8 UIT = S/ 42,800)
+              </button>
+              <button class="btn ${montosSimState.uitYear === '2026' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('uitYear', '2026'); topesActiveTab='SLIDER'; renderTopesSimulator();">
+                📅 UIT 2026: S/ 5,500 (8 UIT = S/ 44,000)
+              </button>
+              <button class="btn btn-gold btn-sm" onclick="openMontosSimulacro()">
+                💰 Ir al Simulacro de Montos →
+              </button>
             </div>
+          </div>
+
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px;">
+            <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 35000)">S/ 35,000 (Menor)</button>
+            <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', ${TOPE_8_UIT})">S/ ${activeUitCfg.eightUitStr} (8 UIT exactas)</button>
+            <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 95000)">S/ 95,000 (≤ 100k Comp. Precios)</button>
+            <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 180000)">S/ 180,000 (Abreviado)</button>
+            <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', ${TOPE_50_UIT})">S/ ${activeUitCfg.fiftyUitStr} (50 UIT exactas)</button>
+            <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 484000)">S/ 484,000 (&lt; 485k Abreviado)</button>
+            <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 485000)">S/ 485,000 (≥ 485k Ordinario)</button>
+            <button class="btn btn-outline btn-sm" onclick="updateTopesSlider('monto', 650000)">S/ 650,000 (Ordinario)</button>
           </div>
 
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); gap:16px; background:var(--bg-elevated); padding:18px; border-radius:12px; border:1px solid var(--border-color);">
@@ -22934,8 +23734,8 @@ window.OECE_SIGLAS = [
               <input type="range" class="range-slider" min="10000" max="1000000" step="2500" value="${Math.min(m, 1000000)}" oninput="updateTopesSlider('monto', this.value)" style="margin-top:14px;" />
               <div style="display:flex; justify-content:space-between; font-size:0.74rem; color:var(--text-muted); margin-top:6px;">
                 <span>S/ 10,000</span>
-                <span>8 UIT (S/ 42.8k)</span>
-                <span>50 UIT (S/ 267.5k)</span>
+                <span>8 UIT (S/ ${(TOPE_8_UIT / 1000).toFixed(1)}k)</span>
+                <span>50 UIT (S/ ${(TOPE_50_UIT / 1000).toFixed(1)}k)</span>
                 <span>Tope (S/ 485k)</span>
                 <span>S/ 1,000,000+</span>
               </div>
@@ -22951,17 +23751,17 @@ window.OECE_SIGLAS = [
               <div class="ruler-zone zone-green ${tramoNum === 1 ? 'active-zone' : ''}">
                 <div style="font-size:0.78rem; font-weight:800; color:#34d399;">TRAMO 1 · HASTA 8 UIT</div>
                 <div style="font-size:0.95rem; font-weight:800; margin:4px 0;">Contrato Menor</div>
-                <div style="font-size:0.76rem; color:var(--text-secondary);">≤ S/ 42,800 · Directo por DEC</div>
+                <div style="font-size:0.76rem; color:var(--text-secondary);">≤ S/ ${activeUitCfg.eightUitStr} · Directo por DEC</div>
               </div>
               <div class="ruler-zone zone-amber ${tramoNum === 2 ? 'active-zone' : ''}">
                 <div style="font-size:0.78rem; font-weight:800; color:#fbbf24;">TRAMO 2 · MODALIDAD ABREVIADA</div>
-                <div style="font-size:0.95rem; font-weight:800; margin:4px 0;">LP / CP Abreviada</div>
-                <div style="font-size:0.76rem; color:var(--text-secondary);">> S/ 42,800 hasta ${obj === 'OBRAS' ? 'S/ 5,000,000' : 'S/ 485,000'} · Apelación: 5 días</div>
+                <div style="font-size:0.95rem; font-weight:800; margin:4px 0;">${obj === 'SERVICIOS' || obj === 'CONSULTORIA' ? 'Concurso Público Abreviado' : 'Licitación Pública Abreviada'}</div>
+                <div style="font-size:0.76rem; color:var(--text-secondary);">&gt; S/ ${activeUitCfg.eightUitStr} y &lt; ${topeOrdLabel} · Apelación: 5 días</div>
               </div>
               <div class="ruler-zone zone-blue ${tramoNum === 3 ? 'active-zone' : ''}">
                 <div style="font-size:0.78rem; font-weight:800; color:#38bdf8;">TRAMO 3 · RÉGIMEN ORDINARIO</div>
-                <div style="font-size:0.95rem; font-weight:800; margin:4px 0;">LP / CP Ordinaria</div>
-                <div style="font-size:0.76rem; color:var(--text-secondary);">> ${obj === 'OBRAS' ? 'S/ 5,000,000' : 'S/ 485,000'} · Apelación: 8 días</div>
+                <div style="font-size:0.95rem; font-weight:800; margin:4px 0;">${obj === 'SERVICIOS' || obj === 'CONSULTORIA' ? 'Concurso Público Ordinario' : 'Licitación Pública Ordinaria'}</div>
+                <div style="font-size:0.76rem; color:var(--text-secondary);">≥ ${topeOrdLabel} · Apelación: 8 días</div>
               </div>
             </div>
           </div>
@@ -22992,6 +23792,287 @@ window.OECE_SIGLAS = [
               </div>
             </div>
           </div>
+        </div>
+      `;
+    } else if (topesActiveTab === 'MONTOS_SIM') {
+      const mCfg = getMontosUitCfg(montosSimState.uitYear);
+      if (!montosSimState.deck || !montosSimState.deck.length) {
+        initMontosDeck();
+      }
+      const totalPoolCount = buildMontosQuestionPool(mCfg, montosSimState.objFilter, montosSimState.qTypeFilter).length;
+      const examTargetCount = Math.min(15, totalPoolCount);
+      const isExam = montosSimState.mode === 'EXAM';
+      const isFinished = isExam && montosSimState.finishedExam;
+      const curQ = montosSimState.deck[montosSimState.pos] || null;
+      const curSel = montosSimState.selected;
+      const isCurRight = curQ && curSel === curQ.correct;
+      const letters = ['A', 'B', 'C', 'D'];
+
+      const guideBlockHtml = !isExam ? `
+        <details class="siglas-helper-box" style="border-color:rgba(245,158,11,0.45); background:rgba(245,158,11,0.08);" open>
+          <summary class="siglas-helper-summary" style="color:#fbbf24;">
+            <span>📊 Cuadro Comparativo Visual: ¿De qué monto a qué monto va cada procedimiento? (${escapeHtml(mCfg.label)})</span>
+            <span class="pill-tag gold">Bienes vs. Servicios</span>
+          </summary>
+          <div class="montos-guide-grid">
+            <div class="montos-guide-card" style="border-left:4px solid #38bdf8;">
+              <h4 style="color:#38bdf8; margin-bottom:6px;">📦 PARA BIENES (Adquisición / Suministros)</h4>
+              <div>🟢 <strong>Contrato Menor:</strong> Desde S/ 1 hasta <strong>≤ S/ ${mCfg.eightUitStr}</strong> (≤ 8 UIT). Directo por DEC (exige RNP, PLADICOP e Art. 30).</div>
+              <div style="margin-top:5px;">🟡 <strong>Licitación Pública Abreviada:</strong> <strong>&gt; S/ ${mCfg.eightUitStr} hasta &lt; S/ 485,000</strong> (hasta S/ 484,999.99). Apelas en 5 días hábiles.</div>
+              <div style="margin-top:5px;">🔵 <strong>Licitación Pública (Ordinaria):</strong> <strong>≥ S/ 485,000 a más</strong> (desde S/ 485,000 exactos). Apelas en 8 días hábiles ante el TCP.</div>
+            </div>
+
+            <div class="montos-guide-card" style="border-left:4px solid #10b981;">
+              <h4 style="color:#34d399; margin-bottom:6px;">🛠️ PARA SERVICIOS Y CONSULTORÍAS</h4>
+              <div>🟢 <strong>Contrato Menor:</strong> Desde S/ 1 hasta <strong>≤ S/ ${mCfg.eightUitStr}</strong> (≤ 8 UIT). Directo por DEC (exige RNP y PLADICOP).</div>
+              <div style="margin-top:5px;">🟡 <strong>Concurso Público Abreviado:</strong> <strong>&gt; S/ ${mCfg.eightUitStr} hasta &lt; S/ 485,000</strong> (servicios en general y consultorías). Apelas en 5 días hábiles.</div>
+              <div style="margin-top:5px;">🔵 <strong>Concurso Público (Ordinario):</strong> <strong>≥ S/ 485,000 a más</strong>. Apelas en 8 días hábiles ante el TCP.</div>
+            </div>
+
+            <div class="montos-guide-card" style="border-left:4px solid #f59e0b;">
+              <h4 style="color:#fbbf24; margin-bottom:6px;">⚡ OTROS PROCEDIMIENTOS Y TOPES CLAVE</h4>
+              <div>🏷️ <strong>Comparación de Precios:</strong> <strong>&gt; S/ ${mCfg.eightUitStr} hasta ≤ S/ 100,000</strong>. Solo para <em>bienes/servicios estándar</em> con entrega inmediata ≤ 5 días hábiles (<strong>NO consultorías</strong>).</div>
+              <div style="margin-top:5px;">💻 <strong>Subasta Inversa Electrónica (SIE):</strong> <strong>&gt; S/ ${mCfg.eightUitStr} en adelante</strong> (sin techo de S/ 485k) si cuenta con <em>Ficha Técnica común</em>.</div>
+              <div style="margin-top:5px;">🏛️ <strong>Apelación (50 UIT):</strong> ≤ S/ ${mCfg.fiftyUitStr} resuelve Entidad (AGA) · &gt; S/ ${mCfg.fiftyUitStr} resuelve TCP · Retención 10% B/S: ≤ S/ 480,000 (MYPE sin tope).</div>
+            </div>
+          </div>
+        </details>
+      ` : '';
+
+      let mainCardHtml = '';
+      if (isFinished) {
+        const results = montosSimState.examResults || [];
+        const totalDone = results.length;
+        const okCount = results.filter(r => r.isCorrect).length;
+        const pct = totalDone > 0 ? Math.round((okCount / totalDone) * 100) : 0;
+        const wrongItems = results.filter(r => !r.isCorrect);
+        const bienesRes = results.filter(r => r.q.objKind === 'BIENES');
+        const servRes = results.filter(r => r.q.objKind === 'SERVICIOS');
+        const rangesRes = results.filter(r => r.q.qKind === 'RANGES');
+
+        const verdictMsg = pct >= 80
+          ? '🏆 ¡EXCELENTE DOMINIO! Ya distingues con precisión cuándo corresponde LP Abreviada, CP Abreviado, Ordinarios y especiales.'
+          : (pct >= 60
+            ? '👍 ¡VAS MUY BIEN! Repasa las preguntas falladas abajo para no caer en las fronteras de S/ 100,000 o S/ 485,000.'
+            : '📘 ¡SIGUE PRACTICANDO! Revisa el cuadro comparativo de Bienes vs. Servicios y vuelve a rendir tu simulacro de 15 preguntas.');
+
+        mainCardHtml = `
+          <div style="background:var(--bg-elevated); border:2px solid ${pct >= 80 ? '#10b981' : (pct >= 60 ? '#f59e0b' : '#ef4444')}; border-radius:14px; padding:20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+              <div>
+                <span class="pill-tag ${pct >= 80 ? 'green' : 'gold'}">📊 RESULTADO DEL SIMULACRO DE MONTOS</span>
+                <h3 style="margin-top:6px; font-size:1.3rem;">Obtuviste ${okCount} de ${totalDone} aciertos (${pct}%)</h3>
+                <p style="font-size:0.88rem; color:var(--text-secondary); margin-top:4px;">${verdictMsg}</p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                ${wrongItems.length > 0 ? `
+                  <button class="btn btn-primary" style="background:#ef4444" onclick="retryMontosMistakes()">
+                    🔁 Practicar Solo mis ${wrongItems.length} Falladas →
+                  </button>
+                ` : ''}
+                <button class="btn btn-gold" onclick="startMontosExam()">
+                  🎲 Nuevo Simulacro Evaluado (${examTargetCount} preg.)
+                </button>
+                <button class="btn btn-outline" onclick="stopMontosExam()">
+                  📏 Volver a Práctica Libre con Tabla
+                </button>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin-bottom:18px;">
+              <div style="background:var(--bg-surface); padding:12px; border-radius:10px; border-left:4px solid #38bdf8;">
+                <div style="font-size:0.75rem; color:var(--text-muted); font-weight:700;">📦 BIENES</div>
+                <div style="font-size:1.05rem; font-weight:800;">${bienesRes.filter(r => r.isCorrect).length} / ${bienesRes.length || 0} aciertos</div>
+              </div>
+              <div style="background:var(--bg-surface); padding:12px; border-radius:10px; border-left:4px solid #10b981;">
+                <div style="font-size:0.75rem; color:var(--text-muted); font-weight:700;">🛠️ SERVICIOS / CONSULT.</div>
+                <div style="font-size:1.05rem; font-weight:800;">${servRes.filter(r => r.isCorrect).length} / ${servRes.length || 0} aciertos</div>
+              </div>
+              <div style="background:var(--bg-surface); padding:12px; border-radius:10px; border-left:4px solid #f59e0b;">
+                <div style="font-size:0.75rem; color:var(--text-muted); font-weight:700;">📏 RANGOS Y FRONTERAS</div>
+                <div style="font-size:1.05rem; font-weight:800;">${rangesRes.filter(r => r.isCorrect).length} / ${rangesRes.length || 0} aciertos</div>
+              </div>
+            </div>
+
+            ${wrongItems.length > 0 ? `
+              <div>
+                <h4 style="color:#f87171; margin-bottom:10px;">📌 Revisión de tus ${wrongItems.length} errores (para fijarlos antes del examen):</h4>
+                <div style="display:flex; flex-direction:column; gap:10px;">
+                  ${wrongItems.map(item => `
+                    <div style="background:var(--bg-surface); border:1px solid var(--border-color); border-left:4px solid #ef4444; border-radius:8px; padding:12px; font-size:0.86rem;">
+                      <div style="font-weight:700; margin-bottom:4px;">${escapeHtml(item.q.prompt)}</div>
+                      <div style="color:#f87171;">❌ <strong>Marcaste:</strong> ${escapeHtml(item.chosen)}</div>
+                      <div style="color:#34d399; margin-top:3px;">✅ <strong>Correcta:</strong> ${escapeHtml(item.q.correct)}</div>
+                      <div style="color:var(--text-secondary); margin-top:4px; font-size:0.82rem;">📏 ${escapeHtml(item.q.ruleSummary)}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `
+              <div style="background:rgba(16,185,129,0.14); border:1px solid rgba(16,185,129,0.4); border-radius:10px; padding:14px; color:#34d399; font-weight:700;">
+                🎉 ¡100% perfecto sin un solo error en este simulacro de montos!
+              </div>
+            `}
+          </div>
+        `;
+      } else if (curQ) {
+        const chosenOptObj = curSel ? curQ.options.find(o => o.text === curSel) : null;
+        const winOptObj = curQ.options.find(o => o.text === curQ.correct) || null;
+        const progressPct = Math.round(((montosSimState.pos + (curSel ? 1 : 0)) / Math.max(1, montosSimState.deck.length)) * 100);
+
+        mainCardHtml = `
+          <div>
+            ${isExam ? `
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:0.86rem;">
+                <span class="pill-tag" style="background:rgba(239,68,68,0.2); color:#f87171; font-weight:800;">
+                  ⏱️ MODO SIMULACRO EVALUADO (TABLA OCULTA) · PREGUNTA ${montosSimState.pos + 1} DE ${montosSimState.deck.length}
+                </span>
+                <span style="font-weight:800; color:#34d399;">✅ Aciertos: ${montosSimState.correctCount}/${montosSimState.solved} · 🔥 Racha: ${montosSimState.streak}</span>
+              </div>
+              <div class="montos-progress-track"><div class="montos-progress-fill" style="width:${progressPct}%"></div></div>
+            ` : `
+              <div class="question-meta-bar">
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <span class="pill-tag" style="background:rgba(16,185,129,0.18); color:#34d399;">
+                    📏 PRÁCTICA GUIADA · PREGUNTA ${montosSimState.pos + 1} DE ${montosSimState.deck.length}
+                  </span>
+                  <span class="pill-tag gold">${escapeHtml(curQ.badge)}</span>
+                </div>
+                <div style="display:flex; gap:12px; align-items:center;">
+                  <span style="font-weight:800; color:#f59e0b;">🔥 Racha: ${montosSimState.streak}</span>
+                  <span style="font-size:0.82rem; color:var(--text-secondary);">✅ Global: ${montosSimState.correctCount}/${montosSimState.solved}</span>
+                </div>
+              </div>
+            `}
+
+            ${curQ.amountDisplay ? `<div class="montos-amount-hero">💰 Monto del caso: ${escapeHtml(curQ.amountDisplay)}</div>` : ''}
+
+            <div class="question-stem" style="font-size:1.08rem; margin-bottom:12px;">
+              ${escapeHtml(curQ.prompt)}
+            </div>
+
+            ${renderSiglasHelperHtml(`${curQ.prompt} ${curQ.ruleSummary} ${curQ.appealNote} ${curQ.options.map(o => o.text).join(' ')}`, '🔤 ¿No conoces una sigla (LP, CP, SIE, DEC, AGA, TCP)? Toca aquí')}
+
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px;">
+              ${curQ.options.map((optItem, optIdx) => {
+                let cls = 'option-btn';
+                let subMsg = '';
+                const badgeL = letters[optIdx] || String(optIdx + 1);
+                if (curSel !== null) {
+                  if (optItem.text === curQ.correct) {
+                    cls += ' correct';
+                    subMsg = `
+                      <div class="option-inline-feedback feedback-correct" style="margin-top:8px;">
+                        <strong>${curSel === optItem.text ? '🎉 ¡ACERTASTE! · ¿Por qué SÍ es esta?' : '✅ ESTA ES LA CORRECTA · ¿Por qué SÍ aplica?'}</strong><br/>
+                        ${escapeHtml(optItem.why)}
+                      </div>
+                    `;
+                  } else if (optItem.text === curSel && !isCurRight) {
+                    cls += ' wrong';
+                    subMsg = `
+                      <div class="option-inline-feedback feedback-user-wrong" style="margin-top:8px;">
+                        <strong>❌ TU ELECCIÓN (INCORRECTA) · ¿Por qué NO es esta?</strong><br/>
+                        ${escapeHtml(optItem.why)}
+                      </div>
+                    `;
+                  } else {
+                    subMsg = `
+                      <div class="option-inline-feedback feedback-other-wrong" style="margin-top:8px;">
+                        <strong>🚫 ¿Por qué NO es esta?:</strong> ${escapeHtml(optItem.why)}
+                      </div>
+                    `;
+                  }
+                }
+                return `
+                  <button class="${cls}" style="flex-direction:column; align-items:stretch;" onclick="answerMontosSim(${optIdx})">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%;">
+                      <span class="option-letter">${badgeL}</span>
+                      <span style="flex:1; font-weight:700; text-align:left;">${escapeHtml(optItem.text)}</span>
+                      ${curSel !== null && optItem.text === curQ.correct ? '<span>✅</span>' : ''}
+                      ${curSel !== null && optItem.text === curSel && !isCurRight ? '<span>❌</span>' : ''}
+                    </div>
+                    ${subMsg}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${curSel !== null ? `
+              <div class="explanation-box" style="margin-top:16px; border-left:5px solid ${isCurRight ? '#10b981' : '#ef4444'};">
+                <div style="font-weight:800; font-size:1.02rem; margin-bottom:6px; color:${isCurRight ? '#34d399' : '#f87171'};">
+                  ${isCurRight
+                    ? `🎉 ¡RESPUESTA CORRECTA! (${escapeHtml(curQ.correct)})`
+                    : `❌ TE EQUIVOCASTE: Marcaste «${escapeHtml(curSel)}», pero correspondía «${escapeHtml(curQ.correct)}».`}
+                </div>
+                ${!isCurRight && chosenOptObj ? `<div style="margin-bottom:5px;"><strong>🔴 ¿Por qué NO era «${escapeHtml(curSel)}»?:</strong> ${escapeHtml(chosenOptObj.why)}</div>` : ''}
+                ${winOptObj ? `<div style="margin-bottom:5px;"><strong>🟢 ¿Por qué SÍ es «${escapeHtml(curQ.correct)}»?:</strong> ${escapeHtml(winOptObj.why)}</div>` : ''}
+                <div style="margin-bottom:4px;"><strong>📏 Regla exacta de monto ("de cuánto a cuánto"):</strong> ${escapeHtml(curQ.ruleSummary)}</div>
+                <div style="font-size:0.86rem; color:var(--text-secondary);"><strong>⏱️ Plazo de Apelación y Competencia:</strong> ${escapeHtml(curQ.appealNote)}</div>
+                <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+                  <button class="btn btn-primary" onclick="nextMontosSim()">
+                    ${isExam && montosSimState.pos + 1 >= montosSimState.deck.length ? 'Ver Resultado Final del Simulacro 🎓 →' : 'Siguiente Pregunta →'}
+                  </button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }
+
+      tabBodyHtml = `
+        <div class="question-box" style="border-top:5px solid #f59e0b;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+              <span class="pill-tag gold">💰 SIMULACRO DE MONTOS Y RANGOS · BIENES Y SERVICIOS</span>
+              <h3 style="margin-top:6px; font-size:1.15rem;">Aprende de qué monto a qué monto va Licitación Pública Abreviada, Concurso Abreviado, Ordinarios, Comparación de Precios, SIE y Contrato Menor</h3>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              ${isExam ? `
+                <button class="btn btn-outline btn-sm" onclick="stopMontosExam()">✖ Salir a Práctica Libre</button>
+              ` : `
+                <button class="btn btn-outline btn-sm" onclick="resetMontosPractice()" title="Barajar nuevas cifras y preguntas">🔀 Re-mezclar Preguntas</button>
+                <button class="btn btn-primary btn-sm" style="background:#ef4444; font-weight:800;" onclick="startMontosExam()">⏱️ Iniciar Simulacro Evaluado (${examTargetCount} preg.)</button>
+              `}
+            </div>
+          </div>
+
+          <div class="montos-control-bar">
+            <div style="background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); border-radius:8px; padding:9px 12px; font-size:0.84rem; line-height:1.45;">
+              🧠 <strong>Truco para NO confundir Bienes vs. Servicios:</strong> ¡Los montos límite son <strong>LOS MISMOS</strong> (≤ 8 UIT = Contrato Menor | &gt; 8 UIT a &lt; S/ 485,000 = Abreviado | ≥ S/ 485,000 = Ordinario)! Solo cambia el nombre: <strong>📦 Bienes = «Licitación»</strong> (LP Abreviada / LP) · <strong>🛠️ Servicios y Consultorías = «Concurso»</strong> (CP Abreviado / CP).
+            </div>
+            <div class="montos-control-row">
+              <div class="montos-pill-group">
+                <strong style="font-size:0.8rem; color:var(--text-secondary);">📅 UIT / Año:</strong>
+                <button class="btn ${montosSimState.uitYear === '2025' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('uitYear', '2025')">
+                  Balotario 2025 (UIT S/ 5,350 · 8 UIT = S/ 42,800)
+                </button>
+                <button class="btn ${montosSimState.uitYear === '2026' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('uitYear', '2026')">
+                  Ley 32513 · 2026 (UIT S/ 5,500 · 8 UIT = S/ 44,000)
+                </button>
+              </div>
+              <div class="montos-pill-group">
+                <strong style="font-size:0.8rem; color:var(--text-secondary);">🎯 Objeto:</strong>
+                <button class="btn ${montosSimState.objFilter === 'BOTH' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'BOTH')">📦🛠️ Bienes y Servicios</button>
+                <button class="btn ${montosSimState.objFilter === 'BIENES' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'BIENES')">📦 Solo Bienes</button>
+                <button class="btn ${montosSimState.objFilter === 'SERVICIOS' ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="setMontosOption('objFilter', 'SERVICIOS')">🛠️ Solo Servicios y Consult.</button>
+              </div>
+            </div>
+            <div class="montos-control-row">
+              <div class="montos-pill-group">
+                <strong style="font-size:0.8rem; color:var(--text-secondary);">🧩 Tipo de reto:</strong>
+                <button class="btn ${montosSimState.qTypeFilter === 'MIXED' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'MIXED')">🎲 Mixto (Todo)</button>
+                <button class="btn ${montosSimState.qTypeFilter === 'DUEL_BS' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'DUEL_BS')">🆚 Duelo: ¿Bienes vs. Servicios?</button>
+                <button class="btn ${montosSimState.qTypeFilter === 'RANGES' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'RANGES')">📏 ¿De qué monto a qué monto?</button>
+                <button class="btn ${montosSimState.qTypeFilter === 'CASES' ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="setMontosOption('qTypeFilter', 'CASES')">🧾 Casos Reales en S/</button>
+              </div>
+              <span style="font-size:0.8rem; color:var(--text-muted); font-weight:700;">
+                ${totalPoolCount} pregunta(s) activas · Opciones siempre aleatorias 🔀
+              </span>
+            </div>
+          </div>
+
+          ${guideBlockHtml}
+          ${mainCardHtml}
         </div>
       `;
     } else if (topesActiveTab === 'GAME') {
@@ -23126,7 +24207,7 @@ window.OECE_SIGLAS = [
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(56,189,248,0.2); color:#38bdf8;">S/ 485,000</span>
-                <div><strong>Frontera Abreviada vs. Ordinaria (Bienes/Servicios):</strong> Hasta S/ 485k es LP/CP Abreviada; mayor a S/ 485k es LP/CP Ordinaria.</div>
+                <div><strong>Frontera Abreviada vs. Ordinaria (Bienes/Servicios):</strong> &gt; 8 UIT y <strong>&lt; S/ 485,000</strong> es LP/CP Abreviada; <strong>≥ S/ 485,000</strong> es LP/CP Ordinaria (Art. 14).</div>
               </div>
               <div class="ladder-step">
                 <span class="ladder-badge" style="background:rgba(139,92,246,0.2); color:#a78bfa;">S/ 5,000,000</span>
@@ -23441,7 +24522,7 @@ window.OECE_SIGLAS = [
               <div>• <strong>≤ 8 UIT (S/ 42,800):</strong> Contrato Menor (SÍ RNP, PLADICOP y Art. 30; sin garantía).</div>
               <div>• <strong>≤ 50 UIT (S/ 267,500):</strong> Apelación resuelve Entidad Contratante (AGA).</div>
               <div>• <strong>> 50 UIT (> S/ 267,500):</strong> Apelación resuelve Tribunal (TCP del OECE).</div>
-              <div>• <strong>Hasta S/ 485,000:</strong> Licitación Pública (LP) / Concurso Público (CP) Abreviado (Bienes y Servicios).</div>
+              <div>• <strong>&lt; S/ 485,000 / ≥ S/ 485,000:</strong> Menor a S/ 485k = LP/CP Abreviado | ≥ S/ 485k = LP/CP Ordinario (Art. 14).</div>
               <div>• <strong>Retención 10% (Art. 114):</strong> Bienes y Servicios (B/S) ≤ S/ 480k | Obras ≤ S/ 5M | MYPE sin tope.</div>
             </div>
 
@@ -23638,9 +24719,9 @@ window.OECE_SIGLAS = [
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:14px;">
             <div style="background:var(--bg-elevated); padding:14px; border-radius:10px; border-left:4px solid #38bdf8; font-size:0.84rem; line-height:1.55;">
               <h4 style="color:#38bdf8; margin-bottom:8px;">💰 1. Topes en Soles y UIT (2026)</h4>
-              <div>• <strong><= 8 UIT (S/ 42,800):</strong> Contrato Menor (SÍ exige RNP, SÍ registra en PLADICOP, SÍ aplica Art. 30).</div>
-              <div>• <strong>Entre S/ 42,800 y S/ 485,000:</strong> LP Abreviada (Bienes) / CP Abreviado (Servicios).</div>
-              <div>• <strong>> S/ 485,000:</strong> Licitación Pública (Bienes/Obras) / Concurso Público (Servicios/Consultoría).</div>
+              <div>• <strong><= 8 UIT (S/ 42,800 en 2025 / S/ 44,000 en 2026):</strong> Contrato Menor (SÍ exige RNP, SÍ registra en PLADICOP, SÍ aplica Art. 30).</div>
+              <div>• <strong>Mayor a 8 UIT y &lt; S/ 485,000:</strong> LP Abreviada (Bienes) / CP Abreviado (Servicios). Comparación de Precios: &gt; 8 UIT hasta S/ 100,000.</div>
+              <div>• <strong>≥ S/ 485,000:</strong> Licitación Pública (Bienes) / Concurso Público (Servicios/Consultoría).</div>
               <div>• <strong><= 50 UIT vs. > 50 UIT (Art. 74):</strong> Apelación <= 50 UIT resuelve la Entidad (AGA); > 50 UIT resuelve el TCP.</div>
               <div>• <strong>Retención 10% Fiel Cumplimiento (Art. 114):</strong> Bienes/Servicios <= S/ 480,000 | Obras <= S/ 5,000,000 | <strong>MYPE: sin límite de monto</strong>.</div>
             </div>
@@ -23687,6 +24768,9 @@ window.OECE_SIGLAS = [
           <p style="font-size:0.88rem; color:var(--text-secondary)">Aprende visualmente los topes de la Ley N° 32069 con el Termómetro en Vivo, entrena reflejos con el Reto Relámpago, repasa las 4 Escaleras de Memoria o resuelve casos de 3 pasos.</p>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn btn-primary" style="background:#f59e0b; color:#0f172a; font-weight:800;" onclick="setTopesTab('MONTOS_SIM')">
+            💰 Simulacro Montos (Bienes y Serv.)
+          </button>
           <button class="btn btn-primary" style="background:#ef4444" onclick="setTopesTab('EXPRESS5')">
             🚨 Repaso 5 Min Pre-Examen
           </button>
@@ -23706,32 +24790,35 @@ window.OECE_SIGLAS = [
         <button class="topes-tab-btn ${topesActiveTab === 'SLIDER' ? 'active' : ''}" onclick="setTopesTab('SLIDER')">
           🎚️ 1. Regla Visual y Termómetro
         </button>
+        <button class="topes-tab-btn ${topesActiveTab === 'MONTOS_SIM' ? 'active' : ''}" onclick="setTopesTab('MONTOS_SIM')">
+          💰 2. Simulacro Montos (Bienes y Serv.)
+        </button>
         <button class="topes-tab-btn ${topesActiveTab === 'GAME' ? 'active' : ''}" onclick="setTopesTab('GAME')">
-          🎮 2. Juego Relámpago
+          🎮 3. Juego Relámpago
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'LADDERS' ? 'active' : ''}" onclick="setTopesTab('LADDERS')">
-          🗺️ 3. Las 4 Escaleras Visuales
+          🗺️ 4. Las 4 Escaleras Visuales
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'LAB' ? 'active' : ''}" onclick="setTopesTab('LAB')">
-          🧪 4. Laboratorio (3 Pasos)
+          🧪 5. Laboratorio (3 Pasos)
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'TRAPS' ? 'active' : ''}" onclick="setTopesTab('TRAPS')">
-          🕵️ 5. Caza-Trampas
+          🕵️ 6. Caza-Trampas
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'TREES' ? 'active' : ''}" onclick="setTopesTab('TREES')">
-          🌳 6. Árboles de Decisión
+          🌳 7. Árboles de Decisión
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'POCKET' ? 'active' : ''}" onclick="setTopesTab('POCKET')">
-          📄 7. Resumen PDF de Bolsillo
+          📄 8. Resumen PDF de Bolsillo
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'DAYS' ? 'active' : ''}" onclick="setTopesTab('DAYS')">
-          📅 8. ¿Hábiles o Calendario?
+          📅 9. ¿Hábiles o Calendario?
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'ACTORS' ? 'active' : ''}" onclick="setTopesTab('ACTORS')">
-          🏛️ 9. ¿Quién Aprueba Qué?
+          🏛️ 10. ¿Quién Aprueba Qué?
         </button>
         <button class="topes-tab-btn ${topesActiveTab === 'EXPRESS5' ? 'active' : ''}" onclick="setTopesTab('EXPRESS5')">
-          🚨 10. Repaso 5 Minutos
+          🚨 11. Repaso 5 Minutos
         </button>
       </div>
 
@@ -23990,29 +25077,35 @@ window.OECE_SIGLAS = [
     let garantia = Math.round(monto * 0.10);
     let tope40 = Math.round(monto * 0.40);
     let tope50 = Math.round(monto * 0.50);
+    const limitOrd = obj === 'OBRA' ? 5000000 : 485000;
+    const limitOrdStr = obj === 'OBRA' ? 'S/ 5,000,000' : 'S/ 485,000';
+    const eightUitMax = getMontosUitCfg(montosSimState.uitYear).eightUit;
+    const eightUitStr = getMontosUitCfg(montosSimState.uitYear).eightUitStr;
+    const fiftyUitMax = getMontosUitCfg(montosSimState.uitYear).fiftyUit;
+    const fiftyUitStr = getMontosUitCfg(montosSimState.uitYear).fiftyUitStr;
 
-    if (monto <= 42800) {
-      proc = 'Contrato Menor (≤ 8 UIT) · Registro obligatorio en PLADICOP y RNP vigente';
+    if (monto <= eightUitMax) {
+      proc = `Contrato Menor (≤ 8 UIT = S/ ${eightUitStr}) · Registro obligatorio en PLADICOP y RNP vigente`;
       plazoApel = 'No aplica apelación de procedimiento competitivo (es Contrato Menor)';
-    } else if (monto <= 485000) {
+    } else if (monto < limitOrd) {
       if (obj === 'BIENES' || obj === 'OBRA') {
-        proc = 'Licitación Pública Abreviada (Monto entre S/ 42,800 y S/ 485,000)';
+        proc = `Licitación Pública Abreviada (> S/ ${eightUitStr} y < ${limitOrdStr})` + (obj === 'BIENES' && monto <= 100000 ? ' — o Comparación de Precios si es entrega inmediata ≤ 5 días hábiles' : '');
       } else {
-        proc = 'Concurso Público Abreviado / Comparación de Precios (si es servicio estándar de disponibilidad inmediata)';
+        proc = `Concurso Público Abreviado (> S/ ${eightUitStr} y < ${limitOrdStr})` + (obj === 'SERVICIOS' && monto <= 100000 ? ' — o Comparación de Precios si es servicio estándar entrega ≤ 5 días hábiles' : '');
       }
       plazoApel = '5 días hábiles desde la notificación en PLADICOP';
     } else {
       if (obj === 'BIENES' || obj === 'OBRA') {
-        proc = 'Licitación Pública Ordinaria (> S/ 485,000)';
+        proc = `Licitación Pública Ordinaria (≥ ${limitOrdStr})`;
       } else {
-        proc = 'Concurso Público Ordinario (> S/ 485,000)';
+        proc = `Concurso Público Ordinario (≥ ${limitOrdStr})`;
       }
       plazoApel = '8 días hábiles desde la notificación en PLADICOP';
     }
 
-    const resuelveApel = monto <= 267500
-      ? 'La propia Entidad Contratante (Autoridad de la Gestión Administrativa - AGA, Art. 74 Ley 32069)'
-      : 'El Tribunal de Contrataciones Públicas (TCP del OECE) por superar 50 UIT (> S/ 267,500)';
+    const resuelveApel = monto <= fiftyUitMax
+      ? `La propia Entidad Contratante (Autoridad de la Gestión Administrativa - AGA, ≤ 50 UIT = S/ ${fiftyUitStr}, Art. 74 Ley 32069)`
+      : `El Tribunal de Contrataciones Públicas (TCP del OECE) por superar 50 UIT (> S/ ${fiftyUitStr})`;
 
     const jprdStatus = dias >= 240
       ? `✅ Duración ≥ 240 días calendario (${dias} días): Cumple el límite mínimo de duración para JPRD obligatoria en obras (según cuantía).`
